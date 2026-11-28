@@ -718,7 +718,7 @@ function openAddFood(){
     } else if (ui.addCat === "H"){
       const hy = p.custom.filter(c => !c.hidden && c.c === "H");
       const q = ui.search.trim().toLowerCase();
-      const match = f => !q || (f.n + " " + (f.marque || "")).toLowerCase().includes(q);
+      const match = f => !q || foldN(f.n + " " + (f.marque || "")).includes(foldN(q));
       const row = f => `<button class="item" data-act="pickFood" data-ref="${f.ref}"><span class="cat H">${catTag(f)}</span><span class="grow"><span class="t">${esc(f.n)}</span><br><span class="s num">${[f.kcal != null ? fmt(f.kcal, 0) + " kcal/100 " + (f.base === "pour 100 ml" ? "ml" : "g") + (f.base === "sec" ? " (sec)" : "") : "", ruleTxt(f)].filter(Boolean).join(" · ")}</span></span></button>`;
       const mine = hy.filter(match), HY = HYPO_FOODS.filter(f => ofRegime(f, p)), cats = [...new Set(HY.map(f => f.cat))];
       let list = mine.length ? `<div class="letter">Mes produits</div>${mine.map(row).join("")}` : "";
@@ -736,8 +736,13 @@ function openAddFood(){
           <button class="btn primary block" data-act="saveHypo">Enregistrer et choisir la quantité</button>
         </details>`;
     } else {
-      const mine = p.custom.filter(c => !c.hidden);
-      body += mine.length ? `<div class="list">${mine.map(c => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${c.ref}"><span class="cat ${c.c}">${catTag(c)}</span><span class="grow"><span class="t">${esc(c.n)}</span><br><span class="s num">${[ruleTxt(c), c.c === "C" && c.pp == null && c.aa == null ? (c.lait ? "avec" : "sans") + " lait" : "", kcalRule(c)].filter(Boolean).join(" · ")}</span></span></button><button class="icon-btn" data-act="editCustom" data-ref="${c.ref}" aria-label="Modifier ${esc(c.n)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="icon-btn" data-act="delCustom" data-ref="${c.ref}" aria-label="Retirer ${esc(c.n)} de Mes aliments">${icon("trash")}</button></div>`).join("")}</div>`
+      const all = p.custom.filter(c => !c.hidden), q = foldN(ui.search), dir = ui.mSort === "za" ? -1 : 1;
+      /* recherche sans accents ; les noms qui commencent par la recherche d'abord, puis ordre alphabétique (ou inverse) */
+      const mine = all.filter(c => !q || foldN(c.n).includes(q)).sort((a, b) => (q ? foldN(b.n).startsWith(q) - foldN(a.n).startsWith(q) : 0) || dir * a.n.localeCompare(b.n, "fr", {sensitivity:"base"}));
+      if (all.length) body += `<div class="row" style="flex-wrap:nowrap"><input type="search" id="foodSearch" class="grow" placeholder="Rechercher dans mes aliments" value="${esc(ui.search)}" autocomplete="off">
+        <div class="seg" role="group" aria-label="Ordre" style="flex:none"><button data-act="mSort" data-s="az" aria-pressed="${dir === 1}">A→Z</button><button data-act="mSort" data-s="za" aria-pressed="${dir === -1}">Z→A</button></div></div>`;
+      if (all.length && !mine.length) body += `<div class="empty">Aucun aliment pour « ${esc(ui.search)} ».</div>`;
+      else body += all.length ? `<div class="list">${mine.map(c => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${c.ref}"><span class="cat ${c.c}">${catTag(c)}</span><span class="grow"><span class="t">${esc(c.n)}</span><br><span class="s num">${[ruleTxt(c), c.c === "C" && c.pp == null && c.aa == null ? (c.lait ? "avec" : "sans") + " lait" : "", kcalRule(c)].filter(Boolean).join(" · ")}</span></span></button><button class="icon-btn" data-act="editCustom" data-ref="${c.ref}" aria-label="Modifier ${esc(c.n)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="icon-btn" data-act="delCustom" data-ref="${c.ref}" aria-label="Retirer ${esc(c.n)} de Mes aliments">${icon("trash")}</button></div>`).join("")}</div>`
         : `<div class="empty">Les produits emballés et portions que vous ajoutez sont gardés ici pour la prochaine fois.</div>`;
     }
     document.getElementById("sheetBody").innerHTML = body;
@@ -1974,6 +1979,7 @@ document.addEventListener("click", e => {
     case "findReload": loadFinds(true); break;
     case "sendAnon": sendRecipeAnon(t); break;
     case "addCat": ui.addCat = t.dataset.c; ui.search = ""; openAddFood.draw(); break;
+    case "mSort": ui.mSort = t.dataset.s; openAddFood.draw(); break;
     case "pickFood": openWeight(t.dataset.ref); break;
     case "editItem": openWeight(dayData(p, ui.day).repas[ui.meal][+t.dataset.i].ref, +t.dataset.i); break;
     case "saveCustom": {
