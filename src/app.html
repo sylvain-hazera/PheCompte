@@ -232,6 +232,11 @@ if (typeof LYS !== "undefined"){
   }
 }
 /* un aliment de la liste appartient à un régime ; un produit hypo convient aux deux, sauf mélange propre à un régime */
+/* favoris d'aliments (par profil) : affichés en tête de leur liste */
+const favF = p => Array.isArray(p.favAliments) ? p.favAliments : (p.favAliments = []);
+const isFavF = (p, ref) => favF(p).includes(ref);
+const starBtn = (on, act, attr, name) => `<button class="icon-btn" data-act="${act}" ${attr} aria-pressed="${on}" aria-label="${on ? "Retirer des favoris" : "Ajouter aux favoris"} : ${esc(name)}" style="font-size:1.35rem;color:${on ? "var(--sun)" : "var(--muted)"}">${on ? "★" : "☆"}</button>`;
+const favFirst = (p, list, key = f => f.ref) => [...list.filter(f => isFavF(p, key(f))), ...list.filter(f => !isFavF(p, key(f)))];
 const ofRegime = (f, p) => f.c === "H" ? (!f.rg || f.rg === rg(p).id) : (f.rg || "phe") === rg(p).id;
 
 /* ---------- storage ---------- */
@@ -264,7 +269,7 @@ function migrate(p){
   }
   if (!p.routine) p.routine = emptyRepas();
   MEALS.forEach(([m]) => { if (!Array.isArray(p.routine[m])) p.routine[m] = []; });
-  ["custom","analyses","favoris"].forEach(k => { if (!Array.isArray(p[k])) p[k] = []; });
+  ["custom","analyses","favoris","favAliments"].forEach(k => { if (!Array.isArray(p[k])) p[k] = []; });
   for (const d of Object.values(p.days)){
     d.repas = d.repas || emptyRepas();
     MEALS.forEach(([m]) => { if (!Array.isArray(d.repas[m])) d.repas[m] = []; });
@@ -573,8 +578,9 @@ function openUseRecipe(){
   let q = "";
   const listView = () => {
     const s = q.trim().toLowerCase(), match = r => !s || r.n.toLowerCase().includes(s);
-    const mine = mesRecettes().filter(r => rrg(r).id === rg().id).filter(match), others = [...RECETTES, ...COMM].filter(r => rrg(r).id === rg().id).filter(match);
-    const row = r => `<button class="item" data-pick="${esc(r.id)}"><span class="cat R">Rec</span><span class="grow"><span class="t">${esc(r.n)}</span><br><span class="s">${recType(r)} · ${esc(r.parts)} parts pour la recette entière</span></span>›</button>`;
+    const fv = r => P().favoris.includes(r.id), ff = l => [...l.filter(fv), ...l.filter(r => !fv(r))];
+    const mine = ff(mesRecettes().filter(r => rrg(r).id === rg().id).filter(match)), others = ff([...RECETTES, ...COMM].filter(r => rrg(r).id === rg().id).filter(match));
+    const row = r => `<button class="item" data-pick="${esc(r.id)}"><span class="cat R">Rec</span><span class="grow"><span class="t">${fv(r) ? "★ " : ""}${esc(r.n)}</span><br><span class="s">${recType(r)} · ${esc(r.parts)} parts pour la recette entière</span></span>›</button>`;
     return `<input type="search" id="urQ" placeholder="Rechercher une recette" value="${esc(q)}" autocomplete="off">
       <div class="list">${mine.length ? `<div class="letter">Mes recettes</div>${mine.map(row).join("")}` : `<div class="small muted" style="padding:8px 2px">Aucune recette personnelle${s ? " ne correspond" : " pour l'instant : créez-en une dans l'onglet Recettes"}.</div>`}
       ${others.length ? `<div class="letter">Recettes de l'application</div>${others.map(row).join("")}` : ""}</div>`;
@@ -685,10 +691,14 @@ function openAddFood(){
       const q = ui.search.trim().toLowerCase();
       const rows = [...FOOD.values()].filter(f => f.c === ui.addCat && !f.x && ofRegime(f, p) && (!q || foldN(f.n).includes(foldN(q)))).sort((a, b) => a.n.localeCompare(b.n, "fr"));
       let last = "", list = "";
+      const favs = rows.filter(f => isFavF(p, f.ref));
+      const flRow = f => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${f.ref}"><span class="dot d${f.t}" title="Teneur ${TENEUR[f.t]}"></span><span class="grow t">${esc(f.n)}${f.neg ? `<br><span class="s">à négliger en petite quantité</span>` : ""}</span><span class="s num" style="text-align:right">1 part = ${fmt(f.w)} g${f.kcal != null ? `<br>${fmt(f.kcal, 0)} kcal/100 g` : ""}</span></button>${starBtn(isFavF(p, f.ref), "favFood", `data-ref="${f.ref}"`, f.n)}</div>`;
+      if (favs.length) list += `<div class="letter">★ Favoris</div>${favs.map(flRow).join("")}`;
       for (const f of rows){
+        if (isFavF(p, f.ref)) continue;
         const L = f.n[0].toUpperCase().normalize("NFD")[0];
         if (L !== last && !q){ list += `<div class="letter">${L}</div>`; last = L; }
-        list += `<button class="item" data-act="pickFood" data-ref="${f.ref}"><span class="dot d${f.t}" title="Teneur ${TENEUR[f.t]}"></span><span class="grow t">${esc(f.n)}${f.neg ? `<br><span class="s">à négliger en petite quantité</span>` : ""}</span><span class="s num" style="text-align:right">1 part = ${fmt(f.w)} g${f.kcal != null ? `<br>${fmt(f.kcal, 0)} kcal/100 g` : ""}</span></button>`;
+        list += flRow(f);
       }
       body += `<input type="search" id="foodSearch" placeholder="Rechercher un ${ui.addCat === "F" ? "fruit" : "légume"}" value="${esc(ui.search)}" autocomplete="off">
         <div class="legend"><span><i class="dot d0"></i>Faible</span><span><i class="dot d1"></i>Moyenne</span><span><i class="dot d2"></i>Forte</span><span>teneur en ${rg(p).court}</span></div>
@@ -719,10 +729,13 @@ function openAddFood(){
       const hy = p.custom.filter(c => !c.hidden && c.c === "H");
       const q = ui.search.trim().toLowerCase();
       const match = f => !q || foldN(f.n + " " + (f.marque || "")).includes(foldN(q));
-      const row = f => `<button class="item" data-act="pickFood" data-ref="${f.ref}"><span class="cat H">${catTag(f)}</span><span class="grow"><span class="t">${esc(f.n)}</span><br><span class="s num">${[f.kcal != null ? fmt(f.kcal, 0) + " kcal/100 " + (f.base === "pour 100 ml" ? "ml" : "g") + (f.base === "sec" ? " (sec)" : "") : "", ruleTxt(f)].filter(Boolean).join(" · ")}</span></span></button>`;
+      const row = f => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${f.ref}"><span class="cat H">${catTag(f)}</span><span class="grow"><span class="t">${esc(f.n)}</span><br><span class="s num">${[f.kcal != null ? fmt(f.kcal, 0) + " kcal/100 " + (f.base === "pour 100 ml" ? "ml" : "g") + (f.base === "sec" ? " (sec)" : "") : "", ruleTxt(f)].filter(Boolean).join(" · ")}</span></span></button>${starBtn(isFavF(p, f.ref), "favFood", `data-ref="${f.ref}"`, f.n)}</div>`;
       const mine = hy.filter(match), HY = HYPO_FOODS.filter(f => ofRegime(f, p)), cats = [...new Set(HY.map(f => f.cat))];
-      let list = mine.length ? `<div class="letter">Mes produits</div>${mine.map(row).join("")}` : "";
-      cats.forEach(c => { const r = HY.filter(f => f.cat === c && match(f)); if (r.length) list += `<div class="letter">${esc(c)}</div>${r.map(row).join("")}`; });
+      const hFav = [...hy, ...HY].filter(f => match(f) && isFavF(p, f.ref)).sort((a, b) => a.n.localeCompare(b.n, "fr"));
+      let list = hFav.length ? `<div class="letter">★ Favoris</div>${hFav.map(row).join("")}` : "";
+      const mineNF = mine.filter(f => !isFavF(p, f.ref));
+      list += mineNF.length ? `<div class="letter">Mes produits</div>${mineNF.map(row).join("")}` : "";
+      cats.forEach(c => { const r = HY.filter(f => f.cat === c && match(f) && !isFavF(p, f.ref)); if (r.length) list += `<div class="letter">${esc(c)}</div>${r.map(row).join("")}`; });
       body += `<input type="search" id="foodSearch" placeholder="Rechercher un produit ou une marque" value="${esc(ui.search)}" autocomplete="off">
         <p class="small muted" style="margin:0"><b>Conformément à la consigne, ces produits AGEPS ne comptent pas de parts${rg(p).id === "phe" ? " de Phé" : ""}.</b> Leurs grammes et leurs calories sont enregistrés et apparaissent dans le rapport PDF pour la diététicienne. ${esc(typeof HYPO_NOTE !== "undefined" ? HYPO_NOTE : "")}</p>
         <div class="list" id="foodList">${list || `<div class="empty">Aucun produit pour « ${esc(ui.search)} ».</div>`}</div>
@@ -738,11 +751,11 @@ function openAddFood(){
     } else {
       const all = p.custom.filter(c => !c.hidden), q = foldN(ui.search), dir = ui.mSort === "za" ? -1 : 1;
       /* recherche sans accents ; les noms qui commencent par la recherche d'abord, puis ordre alphabétique (ou inverse) */
-      const mine = all.filter(c => !q || foldN(c.n).includes(q)).sort((a, b) => (q ? foldN(b.n).startsWith(q) - foldN(a.n).startsWith(q) : 0) || dir * a.n.localeCompare(b.n, "fr", {sensitivity:"base"}));
+      const mine = all.filter(c => !q || foldN(c.n).includes(q)).sort((a, b) => (isFavF(p, b.ref) - isFavF(p, a.ref)) || (q ? foldN(b.n).startsWith(q) - foldN(a.n).startsWith(q) : 0) || dir * a.n.localeCompare(b.n, "fr", {sensitivity:"base"}));
       if (all.length) body += `<div class="row" style="flex-wrap:nowrap"><input type="search" id="foodSearch" class="grow" placeholder="Rechercher dans mes aliments" value="${esc(ui.search)}" autocomplete="off">
         <div class="seg" role="group" aria-label="Ordre" style="flex:none"><button data-act="mSort" data-s="az" aria-pressed="${dir === 1}">A→Z</button><button data-act="mSort" data-s="za" aria-pressed="${dir === -1}">Z→A</button></div></div>`;
       if (all.length && !mine.length) body += `<div class="empty">Aucun aliment pour « ${esc(ui.search)} ».</div>`;
-      else body += all.length ? `<div class="list">${mine.map(c => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${c.ref}"><span class="cat ${c.c}">${catTag(c)}</span><span class="grow"><span class="t">${esc(c.n)}</span><br><span class="s num">${[ruleTxt(c), c.c === "C" && c.pp == null && c.aa == null ? (c.lait ? "avec" : "sans") + " lait" : "", kcalRule(c)].filter(Boolean).join(" · ")}</span></span></button><button class="icon-btn" data-act="editCustom" data-ref="${c.ref}" aria-label="Modifier ${esc(c.n)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="icon-btn" data-act="delCustom" data-ref="${c.ref}" aria-label="Retirer ${esc(c.n)} de Mes aliments">${icon("trash")}</button></div>`).join("")}</div>`
+      else body += all.length ? `<div class="list">${mine.map(c => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${c.ref}"><span class="cat ${c.c}">${catTag(c)}</span><span class="grow"><span class="t">${esc(c.n)}</span><br><span class="s num">${[ruleTxt(c), c.c === "C" && c.pp == null && c.aa == null ? (c.lait ? "avec" : "sans") + " lait" : "", kcalRule(c)].filter(Boolean).join(" · ")}</span></span></button>${starBtn(isFavF(p, c.ref), "favFood", `data-ref="${c.ref}"`, c.n)}<button class="icon-btn" data-act="editCustom" data-ref="${c.ref}" aria-label="Modifier ${esc(c.n)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="icon-btn" data-act="delCustom" data-ref="${c.ref}" aria-label="Retirer ${esc(c.n)} de Mes aliments">${icon("trash")}</button></div>`).join("")}</div>`
         : `<div class="empty">Les produits emballés et portions que vous ajoutez sont gardés ici pour la prochaine fois.</div>`;
     }
     document.getElementById("sheetBody").innerHTML = body;
@@ -1281,9 +1294,9 @@ function viewRecettes(p){
   ${keys.length ? `<details ${ui.recIng.length ? "open" : ""} class="card"><summary>Filtrer par ingrédient${ui.recIng.length ? ` (${ui.recIng.length}/2)` : ""}</summary>
     <div class="row" style="gap:6px">${keys.map(k => `<button class="chip" data-act="recIng" data-k="${esc(k)}" aria-pressed="${ui.recIng.includes(k)}" ${!ui.recIng.includes(k) && ui.recIng.length >= 2 ? "disabled" : ""}>${esc(k[0].toUpperCase() + k.slice(1))}</button>`).join("")}</div>
   </details>` : ""}
-  <section class="card"><div class="list">${rows.length ? rows.map(r => `<button class="item" data-act="recipe" data-id="${esc(r.id)}">
-      <span class="grow"><span class="t">${p.favoris.includes(r.id) ? "★ " : ""}${esc(r.n)}</span><br><span class="s">${recType(r)} · ${esc(r.lv)} · ${esc(r.min)} min${r.src === "perso" ? " · ma recette" : r.src ? (r.statut === "validee" ? " · ✓ validée" : " · communauté, non vérifiée") : ""}</span></span>
-      <span class="parts num">${esc(r.parts)}<small>parts</small></span></button>`).join("")
+  <section class="card"><div class="list">${rows.length ? [...rows.filter(r => p.favoris.includes(r.id)), ...rows.filter(r => !p.favoris.includes(r.id))].map(r => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="recipe" data-id="${esc(r.id)}">
+      <span class="grow"><span class="t">${esc(r.n)}</span><br><span class="s">${recType(r)} · ${esc(r.lv)} · ${esc(r.min)} min${r.src === "perso" ? " · ma recette" : r.src ? (r.statut === "validee" ? " · ✓ validée" : " · communauté, non vérifiée") : ""}</span></span>
+      <span class="parts num">${esc(r.parts)}<small>parts</small></span></button>${starBtn(p.favoris.includes(r.id), "fav", `data-id="${esc(r.id)}"`, r.n)}</div>`).join("")
     : `<div class="empty">${ui.recType === "Favoris" && !q ? "Ajoutez des recettes en favori avec l'étoile." : ui.recType === "Communauté" && !q ? "Aucune recette de la communauté validée pour l'instant. Proposez la vôtre !" : ui.recType === "Mes recettes" && !q ? "Vos recettes, enregistrées sur ce téléphone, apparaîtront ici. Touchez « Ajouter une recette »." : "Aucune recette ne correspond."}</div>`}</div></section>
   <p class="small muted" style="margin:0">Valeurs pour la recette entière. Divisez par le nombre de portions servies.</p>`;
 }
@@ -1979,6 +1992,7 @@ document.addEventListener("click", e => {
     case "findReload": loadFinds(true); break;
     case "sendAnon": sendRecipeAnon(t); break;
     case "addCat": ui.addCat = t.dataset.c; ui.search = ""; openAddFood.draw(); break;
+    case "favFood": { const ref = t.dataset.ref, l = favF(p); p.favAliments = l.includes(ref) ? l.filter(x => x !== ref) : [...l, ref]; save(); openAddFood.draw(); break; }
     case "mSort": ui.mSort = t.dataset.s; openAddFood.draw(); break;
     case "pickFood": openWeight(t.dataset.ref); break;
     case "editItem": openWeight(dayData(p, ui.day).repas[ui.meal][+t.dataset.i].ref, +t.dataset.i); break;
