@@ -36,5 +36,6 @@ c=root/'data/recettes-communaute.json'
 shutil.copytree(root/'vendor',out/'vendor',dirs_exist_ok=True)
 shutil.copy(root/'src/confidentialite.html',out/'confidentialite.html')
 shutil.copy(root/'src/guide.html',out/'guide.html')
+shutil.copy(root/'src/guide-parents.html',out/'guide-parents.html')
 shutil.copytree(root/'src/guide',out/'guide',dirs_exist_ok=True)
 print('ok')

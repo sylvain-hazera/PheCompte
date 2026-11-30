@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Guide parents PhéCompte</title>
+<meta name="description" content="Guide d'utilisation de PhéCompte : installation, saisie des repas, rapport PDF, calories et relecture des données.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#f3f6f8; --surface:#fff; --surface-2:#e9eff2; --ink:#12232e; --muted:#566b78; --line:#d6e0e5;
+  --accent:#0d7a70; --accent-ink:#fff; --accent-soft:#d5efeb; --low:#2b9a57; --mid:#d98a1f; --high:#cf3f39;
+  --f-display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --f-body:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c161c; --surface:#14222b; --surface-2:#1b2c36; --ink:#e6eef2; --muted:#93a8b4; --line:#253a46;
+  --accent:#3cbcae; --accent-ink:#06201d; --accent-soft:#163a37; --low:#4cc47e; --mid:#f0a845; --high:#f06a62; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c161c; --surface:#14222b; --surface-2:#1b2c36; --ink:#e6eef2; --muted:#93a8b4; --line:#253a46;
+  --accent:#3cbcae; --accent-ink:#06201d; --accent-soft:#163a37; --low:#4cc47e; --mid:#f0a845; --high:#f06a62; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px;display:grid;gap:20px}
+h1,h2{font-family:var(--f-display);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(1.6rem,4vw,2.3rem);font-weight:800}
+h2{font-size:1.35rem;margin-top:12px}
+h3{font-family:var(--f-display);font-size:1.08rem;margin:4px 0 0}
+.wrap{max-width:820px;gap:14px}
+p,li{margin:0}
+ol,ul{margin:0;padding-left:1.4em;display:grid;gap:6px}
+a{color:var(--accent)}
+img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{padding:9px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{border-top:0;background:var(--surface-2);font-size:.78rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+li.todo{list-style:none;margin-left:-1.4em}
+li.todo::before{content:"☐ ";color:var(--accent)}
+.top{display:flex;gap:12px;flex-wrap:wrap;font-size:.9rem}
+.foot{font-size:.85rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:10px}
+@media print{.top{display:none}body{background:#fff}img{max-width:15cm;margin:auto}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <nav class="top" aria-label="Liens"><a href="index.html">← Ouvrir l'application</a><a href="guide-parents.html">Guide pour les parents</a><a href="guide.html">Guide complet</a><a href="aliments.html">Base d'aliments et relecture</a></nav>
+  <h1>PhéCompte : guide pour les parents</h1>
+<p>PhéCompte compte les parts de votre enfant à chaque repas, garde le journal de ses journées et prépare le rapport pour la diététicienne. Il fonctionne pour la phénylcétonurie (parts de Phé) et pour les régimes contrôlés en lysine. L'application aide au calcul : les quantités autorisées restent celles fixées par l'équipe médicale.</p>
+<h2>Avant de commencer</h2>
+<p>L'installation prend deux minutes et se fait une seule fois, avec Internet. Ensuite, l'application marche même sans réseau.</p>
+<ol>
+<li>Ouvrez <strong><a href="https://sylvain-hazera.github.io/PheCompte/">sylvain-hazera.github.io/PheCompte</a></strong> sur votre téléphone : dans Chrome sur Android, dans Safari sur iPhone.</li>
+<li>Installez-la sur l'écran d'accueil :<ul>
+<li>Android : menu ⋮ en haut à droite → « Installer l'application » (ou « Ajouter à l'écran d'accueil ») ;</li>
+<li>iPhone : bouton Partager (carré avec une flèche) → « Sur l'écran d'accueil ».</li>
+</ul>
+</li>
+<li>Ouvrez PhéCompte depuis sa nouvelle icône. Un profil d'exemple s'affiche, avec des données fictives : touchez « Créer mon profil ».</li>
+<li>Indiquez le prénom de votre enfant et le <strong>régime suivi</strong> :<ul>
+<li>Phénylalanine (phénylcétonurie) : 1 part = 20 mg de Phé ;</li>
+<li>Lysine (épilepsie dépendante de la vitamine B6, acidurie glutarique de type 1) : 1 part = 25 mg de lysine.</li>
+</ul>
+</li>
+<li>Recopiez les réglages donnés par la diététicienne : objectif de parts par jour, poids, calories par kilo.</li>
+</ol>
+<p>Sur iPhone, installez l'application avant de saisir quoi que ce soit : Safari et l'application installée ne partagent pas leurs données. Pour suivre deux enfants, créez un profil pour chacun (onglet Profil → « Ajouter un profil »).</p>
+<h2>Chaque jour : noter les repas</h2>
+<p>L'onglet <strong>Repas</strong> affiche le total du jour, ce qui reste par rapport à l'objectif, et les 4 repas : petit déjeuner, déjeuner, goûter, dîner.</p>
+<ol>
+<li>Touchez le repas, puis « Ajouter un aliment ».</li>
+<li>Choisissez la rubrique : Fruits, Légumes, Emballés, Hypo ou Mes aliments.</li>
+<li>Touchez l'aliment, indiquez les grammes mangés, puis « Ajouter ». Les parts se calculent toutes seules.</li>
+</ol>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Ce que vous avez</th>
+<th>Comment le noter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Un fruit ou un légume</td>
+<td>Fruits ou Légumes, puis le poids en grammes</td>
+</tr>
+<tr>
+<td>Une portion dont l'équipe vous a donné les parts (biberon, petit fromage, compote…)</td>
+<td>Emballés → « Je connais le nombre de parts », une seule fois : elle est ensuite dans Mes aliments</td>
+</tr>
+<tr>
+<td>Un produit du commerce (régime Phé)</td>
+<td>Emballés, avec les protéines pour 100 g lues sur l'étiquette</td>
+</tr>
+<tr>
+<td>Un produit du commerce (régime lysine)</td>
+<td>Emballés, avec le nombre de parts donné par l'équipe ou la lysine pour 100 g</td>
+</tr>
+<tr>
+<td>Un produit hypoprotéiné ou un substitut</td>
+<td>Hypo (voir plus bas)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Trois raccourcis évitent de tout ressaisir :</p>
+<ul>
+<li><strong>Tous les jours</strong> : en ajoutant un aliment, cochez « Tous les jours » (par exemple le biberon du matin). Il revient seul chaque jour, et reste modifiable jour par jour.</li>
+<li><strong>Reprendre le repas de la veille</strong> : un bouton sous le repas recopie ce qui avait été mangé au même repas la veille.</li>
+<li><strong>Déplacer ou copier une journée</strong> : si vous avez saisi au mauvais jour, toute la journée peut aller à la bonne date.</li>
+</ul>
+<p>La <strong>note du jour</strong>, sous les repas, garde ce qui peut expliquer un résultat : Malade, Fièvre, Dents, Écart de régime…, ou un texte libre. Elle apparaît dans le calendrier et dans le rapport.</p>
+<p>Pour un jour passé, touchez la date en haut de l'onglet Repas, ou les flèches ‹ ›.</p>
+<h2>Trouver vite un aliment</h2>
+<ul>
+<li><strong>Recherche</strong> : tapez quelques lettres en haut de la rubrique. Les accents et les majuscules ne comptent pas : « ecrase » trouve « Écrasé de pommes de terre ».</li>
+<li><strong>Favoris</strong> : touchez l'étoile ☆ au bout d'une ligne. L'aliment passe en tête de sa liste ; touchez ★ pour le retirer. Les favoris marchent aussi pour les recettes.</li>
+<li><strong>Tri</strong> : dans Mes aliments, les boutons A→Z et Z→A changent l'ordre de la liste.</li>
+</ul>
+<p>Chaque fruit et légume affiche le poids pour 1 part et une pastille de couleur : vert pour une teneur faible, orange moyenne, rouge forte.</p>
+<h2>Produits hypo, substituts et calories</h2>
+<p>Les produits hypoprotéinés (pâtes, pain, biscuits…), les mélanges d'acides aminés et les poudres énergétiques sont dans la rubrique <strong>Hypo</strong>. Ils ne comptent <strong>aucune part</strong>, selon la consigne des équipes. Pesez-les quand même : leurs calories comptent dans le total du jour.</p>
+<ul>
+<li>Régime Phé : PKU Anamix, Duocal, PFD 1 et le catalogue des produits hypo (Taranis, Loprofin, Sanavi…).</li>
+<li>Régime lysine : PDE reach5, GA1 Anamix, GA gel, PFD 1, Duocal et les mêmes produits hypo.</li>
+<li>Pour un sachet ou une dose, touchez le bouton « 1 sachet » (ou « ½ ») plutôt que de taper un chiffre : la quantité se saisit en grammes.</li>
+<li>Produit absent ? En bas de la rubrique Hypo, « Créez-le » avec ses calories pour 100 g.</li>
+</ul>
+<p>Si la diététicienne a fixé une cible de calories (par exemple 85 kcal par kilo), le total du jour indique si elle est atteinte. Il affiche « estimation incomplète » quand un aliment n'a pas de calories : ajoutez-les en modifiant le produit dans Mes aliments (crayon).</p>
+<h2>Recettes</h2>
+<p>L'onglet <strong>Recettes</strong> propose des recettes pauvres en protéines et garde les vôtres.</p>
+<ol>
+<li>« Ajouter une recette » : nom, type, temps, puis les ingrédients.</li>
+<li>Pour chaque ingrédient, tapez quelques lettres et touchez la suggestion, ou ouvrez la « Liste A→Z ». Indiquez le poids : les parts s'affichent tout de suite, et le total de la recette se met à jour.</li>
+<li>« Enregistrer dans mes recettes » : la recette reste sur le téléphone, sans compte.</li>
+</ol>
+<p>Pour l'utiliser dans un repas : « Utiliser une recette » sous le repas, puis indiquez le poids total du plat et la quantité mangée. L'application calcule les parts de la part mangée. Peser le plat une fois cuit est plus juste, car la cuisson fait perdre de l'eau.</p>
+<p>Les recettes d'origine et celles de la communauté sont calculées en Phé : elles ne s'affichent que pour les profils Phé. Vous pouvez proposer une recette à la communauté : l'envoi est anonyme, et elle est publiée après vérification.</p>
+<h2>Prises de sang et rapport pour la diététicienne</h2>
+<p>Dans l'onglet <strong>Suivi</strong> :</p>
+<ol>
+<li>« Définir la zone cible » : recopiez le minimum et le maximum donnés par l'équipe.</li>
+<li>« Nouveau résultat » après chaque prise de sang : la date, la valeur et un commentaire si besoin. La Phé se saisit en mg/dL ou en µmol/L, la lysine en µmol/L.</li>
+<li>Le graphique montre l'évolution avec la zone cible, et le calendrier montre les parts de chaque jour.</li>
+</ol>
+<p>Avant un rendez-vous, touchez <strong>Exporter</strong>, choisissez la période (jusqu'à 6 mois), puis « Créer le PDF ». Le téléphone propose ensuite de l'envoyer par e-mail. Le rapport contient :</p>
+<ul>
+<li>les parts par jour et les jours au-dessus de l'objectif ;</li>
+<li>les prises de sang, avec les notes des 3 jours précédents ;</li>
+<li>la journée type ;</li>
+<li>le détail de chaque journée : aliments, parts, produits hypo, calories et note du jour.</li>
+</ul>
+<h2>Deux téléphones</h2>
+<p>Le déjeuner noté par un parent et le dîner noté par l'autre peuvent se retrouver sur les deux téléphones, sans rien faire, grâce à votre Google Drive.</p>
+<ol>
+<li>Sur chaque téléphone : onglet Profil → « Activer avec mon compte Google ».</li>
+<li>Choisissez <strong>le même compte Google</strong> sur les deux téléphones : c'est lui qui relie les appareils.</li>
+<li>Ensuite, chaque saisie part en quelques secondes, et chaque téléphone récupère celles de l'autre à l'ouverture.</li>
+</ol>
+<p>Les saisies des deux téléphones sont fusionnées repas par repas : rien n'est écrasé. Les données vont dans un seul fichier de votre Google Drive, et l'application n'a accès à rien d'autre. Si un bandeau « Se reconnecter » apparaît, une touche suffit.</p>
+<p>Sans Google : Profil → « Enregistrer dans Google Drive » crée un fichier de sauvegarde à récupérer sur l'autre téléphone, chiffrable avec une phrase de passe.</p>
+<h2>Questions fréquentes</h2>
+<p><strong>J'ai saisi un repas au mauvais jour.</strong> Ouvrez ce jour, puis « Déplacer ou copier cette journée », et choisissez la bonne date.</p>
+<p><strong>Comment avoir la dernière version ?</strong> Fermez complètement PhéCompte et rouvrez-le, une ou deux fois. La mise à jour se fait seule, sans magasin d'applications.</p>
+<p><strong>L'application marche-t-elle sans réseau ?</strong> Oui, pour tout le calcul et le journal. Internet sert seulement à la synchronisation, aux recettes de la communauté et aux trouvailles.</p>
+<p><strong>Où vont nos données ?</strong> Elles restent sur votre téléphone, sans compte ni publicité. Elles ne le quittent que si vous envoyez le rapport, créez une sauvegarde ou activez la synchronisation avec votre propre Google Drive.</p>
+<p><strong>Un aliment manque ou une valeur semble fausse.</strong> Parlez-en à votre diététicienne : elle peut relire toutes les valeurs sur la page <a href="aliments.html">Base d'aliments et relecture</a> et signaler une erreur.</p>
+<p><strong>Les calculs remplacent-ils l'avis de l'équipe ?</strong> Non. PhéCompte est une aide au calcul : en cas de doute, demandez à votre diététicienne ou à votre médecin.</p>
+<p>Le guide complet, avec des captures d'écran et les détails pour l'équipe médicale : <a href="guide.html">guide d'utilisation</a>.</p>
+  <p class="foot">PhéCompte © 2025-2026 Sylvain Hazera, tous droits réservés (<a href="https://github.com/sylvain-hazera/PheCompte/blob/main/LICENSE">licence</a>). Outil indicatif : il ne remplace ni l'avis de l'équipe médicale ni le régime prescrit. · <a href="confidentialite.html">Politique de confidentialité</a></p>
+</main>
+</body>
+</html>
