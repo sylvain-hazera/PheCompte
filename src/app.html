@@ -502,7 +502,11 @@ function banners(p){
   if (p.migratedDay && ui.tab === "repas") h += `<div class="warn" role="note" style="display:grid;gap:8px"><span class="small"><b>Mise à jour de l'application.</b> Les repas saisis avant la mise à jour ont été rangés au <b>${esc(longDate(p.migratedDay))}</b>. S'ils correspondent à un autre jour (par exemple la veille), déplacez-les.</span>
     <div class="row"><button class="btn primary grow" data-act="fixMigrated" style="min-height:38px">Déplacer ces repas</button><button class="btn grow" data-act="okMigrated" style="min-height:38px">C'est le bon jour</button></div></div>`;
   if (typeof driveAvailable === "function" && driveAvailable() && DS.on && DS.needLogin) h += `<div class="banner"><span class="grow">Synchronisation Google Drive en pause : reconnectez-vous pour retrouver les saisies de vos autres appareils.</span><button class="btn" data-act="driveLogin">Se reconnecter</button></div>`;
-  if (ui.tab === "repas" && typeof stockAlerts === "function"){ const a = stockAlerts(), ex = a.filter(l => dlcDays(l.dlc) < 0).length; if (a.length) h += `<div class="banner"><span class="grow">${ex ? `${ex} produit${ex > 1 ? "s" : ""} hypo périmé${ex > 1 ? "s" : ""}${a.length > ex ? ` et ${a.length - ex} à finir sous 7 jours` : ""}` : `${a.length} produit${a.length > 1 ? "s" : ""} hypo à finir sous 7 jours`}.</span><button class="btn" data-act="goStock">Voir le stock</button></div>`; }
+  if (ui.tab === "repas" && typeof stockAlerts === "function"){
+    const m = stockAlerts(30), u = m.filter(l => dlcDays(l.dlc) <= 7), ex = u.filter(l => dlcDays(l.dlc) < 0).length, later = m.length - u.length;
+    if (u.length) h += `<div class="banner"><span class="grow">${ex ? `${ex} produit${ex > 1 ? "s" : ""} hypo périmé${ex > 1 ? "s" : ""}` : ""}${ex && u.length > ex ? ", " : ""}${u.length > ex ? `${u.length - ex}${ex ? "" : ` produit${u.length - ex > 1 ? "s" : ""} hypo`} à finir sous 7 jours` : ""}${later ? ` · ${later} autre${later > 1 ? "s" : ""} dans le mois` : ""}.</span><button class="btn" data-act="goStock">Voir le stock</button></div>`;
+    else if (later) h += `<div class="warn" role="note" style="display:flex;gap:10px;align-items:center"><span class="grow small"><b>À surveiller :</b> ${later} produit${later > 1 ? "s" : ""} hypo ${later > 1 ? "arrivent à leur" : "arrive à sa"} date limite dans moins d'un mois.</span><button class="btn" data-act="goStock" style="min-height:38px">Voir le stock</button></div>`;
+  }
   if (!storageOK) h += `<div class="banner"><span class="grow">Ce navigateur n'enregistre pas les données. Exportez une sauvegarde depuis l'onglet Profil.</span></div>`;
   return h;
 }
@@ -1880,7 +1884,7 @@ function lotStatus(l){
   return {k:"ok", txt:`Dans ${d} j`, col:"var(--low)"};
 }
 const stockKey = l => l.ref || "n:" + foldN(l.n);
-const stockAlerts = () => stockList().filter(l => l.qty > 0 && l.dlc && dlcDays(l.dlc) <= 7);
+const stockAlerts = (jours = 30) => stockList().filter(l => l.qty > 0 && l.dlc && dlcDays(l.dlc) <= jours);
 function viewStock(p){
   const all = stockList(), q = foldN(ui.stockQ || ""), f = ui.stockF || "tout";
   const st = all.map(l => [l, lotStatus(l)]);
