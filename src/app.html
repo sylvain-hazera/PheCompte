@@ -321,6 +321,7 @@ function recordsOf(d){
     for (const c of custom || []) m.set(`c:${p.id}:${c.ref}`, {o:c, j:c});
   }
   for (const r of d.mesRecettes || []) m.set("r:" + r.id, {o:r, j:r});
+  for (const l of d.stock || []) m.set("s:" + l.id, {o:l, j:l});
   return m;
 }
 const recJson = j => { if (Array.isArray(j)) return JSON.stringify(j); const {_u, _um, auto, ...x} = j; return JSON.stringify(x); };
@@ -368,7 +369,7 @@ function mergeDb(L, R){
     np.custom = list(lp?.custom, rp?.custom, c => `c:${id}:${c.ref}`);
     profiles.push(migrate(np));
   }
-  const out = {...L, profiles: profiles.length ? profiles : L.profiles, mesRecettes: list(L.mesRecettes, R.mesRecettes, r => "r:" + r.id), tomb, seenAgeps: !!(L.seenAgeps || R.seenAgeps)};
+  const out = {...L, profiles: profiles.length ? profiles : L.profiles, mesRecettes: list(L.mesRecettes, R.mesRecettes, r => "r:" + r.id), stock: list(L.stock, R.stock, l => "s:" + l.id), tomb, seenAgeps: !!(L.seenAgeps || R.seenAgeps)};
   out.current = out.profiles.some(p => p.id === L.current) ? L.current : out.profiles[0].id;
   return out;
 }
@@ -389,7 +390,7 @@ async function decryptDb(text, key){
   const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:fromB64(f.iv)}, key, fromB64(f.ct));
   return JSON.parse(new TextDecoder().decode(pt));
 }
-const hasRealData = d => d.profiles.some(p => !p.isExample) || (d.mesRecettes || []).length;
+const hasRealData = d => d.profiles.some(p => !p.isExample) || (d.mesRecettes || []).length || (d.stock || []).length;
 function applyMerged(next){ db = next; try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){} snapshot(); }
 let lastBackup; try { lastBackup = localStorage.getItem("phecompte.lastBackup") || ""; } catch(e){ lastBackup = ""; }
 const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : m < 2880 ? "hier" : `il y a ${Math.round(m / 1440)} jours`; };
@@ -462,7 +463,7 @@ function status(p, mg){
 const ui = {tab:"repas", meal:"pdj", range:"6m", recType:"Tout", recQ:"", recIng:[], recipe:null, addCat:"F", search:"", day:todayISO(), follow:true, cal:todayISO().slice(0, 7)};
 document.addEventListener("visibilitychange", () => { if (!document.hidden && ui.follow && ui.day !== todayISO()){ ui.day = todayISO(); render(); } });
 const hashTabs = TABS.map(t => t[0]);
-function route(){ const h = location.hash.slice(1); ui.tab = hashTabs.includes(h) ? h : "repas"; render(); }
+function route(){ const h = location.hash.slice(1); ui.tab = hashTabs.includes(h) || h === "stock" ? h : "repas"; render(); }
 window.addEventListener("hashchange", route);
 window.addEventListener("resize", () => { if (ui.tab === "suivi") drawChart(); });
 
@@ -486,11 +487,11 @@ function render(){
   const av = document.getElementById("hdrAvatar");
   av.innerHTML = p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc(initials(p));
   av.setAttribute("aria-label", "Profil de " + p.prenom);
-  const titles = {repas:["Parts de " + rg(p).court, "Calcul de la journée"], suivi:["Suivi sanguin", "Taux de " + rg(p).nom], recettes:["Recettes","Pauvres en protéines"], trouvailles:["Trouvailles","Où trouver les produits hypoprotéinés"], convertir:["Convertir","mg/dL ⇄ µmol/L"], profil:["Profil", p.prenom + (p.nom ? " " + p.nom : "")]};
+  const titles = {stock:["Stock et DLC", "Produits hypoprotéinés"], repas:["Parts de " + rg(p).court, "Calcul de la journée"], suivi:["Suivi sanguin", "Taux de " + rg(p).nom], recettes:["Recettes","Pauvres en protéines"], trouvailles:["Trouvailles","Où trouver les produits hypoprotéinés"], convertir:["Convertir","mg/dL ⇄ µmol/L"], profil:["Profil", p.prenom + (p.nom ? " " + p.nom : "")]};
   const [t, s] = titles[ui.tab];
   document.getElementById("title").innerHTML = `${esc(t)}<small>${esc(s)}</small>`;
   const v = document.getElementById("view");
-  v.innerHTML = banners(p) + ({repas:viewRepas, suivi:viewSuivi, recettes:viewRecettes, trouvailles:viewTrouvailles, convertir:viewConvertir, profil:viewProfil}[ui.tab])(p);
+  v.innerHTML = banners(p) + ({repas:viewRepas, suivi:viewSuivi, recettes:viewRecettes, trouvailles:viewTrouvailles, convertir:viewConvertir, profil:viewProfil, stock:viewStock}[ui.tab])(p);
   if (ui.tab === "suivi") drawChart();
   if (ui.tab === "convertir") bindConv();
 }
@@ -501,6 +502,7 @@ function banners(p){
   if (p.migratedDay && ui.tab === "repas") h += `<div class="warn" role="note" style="display:grid;gap:8px"><span class="small"><b>Mise à jour de l'application.</b> Les repas saisis avant la mise à jour ont été rangés au <b>${esc(longDate(p.migratedDay))}</b>. S'ils correspondent à un autre jour (par exemple la veille), déplacez-les.</span>
     <div class="row"><button class="btn primary grow" data-act="fixMigrated" style="min-height:38px">Déplacer ces repas</button><button class="btn grow" data-act="okMigrated" style="min-height:38px">C'est le bon jour</button></div></div>`;
   if (typeof driveAvailable === "function" && driveAvailable() && DS.on && DS.needLogin) h += `<div class="banner"><span class="grow">Synchronisation Google Drive en pause : reconnectez-vous pour retrouver les saisies de vos autres appareils.</span><button class="btn" data-act="driveLogin">Se reconnecter</button></div>`;
+  if (ui.tab === "repas" && typeof stockAlerts === "function"){ const a = stockAlerts(), ex = a.filter(l => dlcDays(l.dlc) < 0).length; if (a.length) h += `<div class="banner"><span class="grow">${ex ? `${ex} produit${ex > 1 ? "s" : ""} hypo périmé${ex > 1 ? "s" : ""}${a.length > ex ? ` et ${a.length - ex} à finir sous 7 jours` : ""}` : `${a.length} produit${a.length > 1 ? "s" : ""} hypo à finir sous 7 jours`}.</span><button class="btn" data-act="goStock">Voir le stock</button></div>`; }
   if (!storageOK) h += `<div class="banner"><span class="grow">Ce navigateur n'enregistre pas les données. Exportez une sauvegarde depuis l'onglet Profil.</span></div>`;
   return h;
 }
@@ -1728,6 +1730,7 @@ function viewProfil(p){
   <section class="card"><div class="label">Profils sur cet appareil</div><div class="list">
     ${others.map(o => `<button class="item" data-act="switch" data-id="${o.id}">${avatarHTML(o)}<span class="grow t">${esc(o.prenom)} ${esc(o.nom)}${o.isExample ? " (exemple)" : ""}</span><span class="s">Utiliser</span></button>`).join("") || `<div class="small muted">Un seul profil. Ajoutez-en un pour chaque personne suivie.</div>`}
   </div><button class="btn block" data-act="newProfile">${icon("plus")}Ajouter un profil</button></section>
+  <section class="card"><div class="label">Stock et DLC</div><button class="item" data-act="goStock"><span class="grow"><span class="t">Produits hypo à la maison</span><br><span class="s">${(() => { const L = stockList(), a = stockAlerts().length; return L.length ? `${L.filter(l => l.qty > 0).length} lot${L.filter(l => l.qty > 0).length > 1 ? "s" : ""} en stock${a ? ` · <b style="color:var(--high)">${a} à surveiller</b>` : ""}` : "Suivre les quantités et les dates limites des produits commandés"; })()}</span></span>›</button></section>
   ${driveCard()}
   <section class="card"><div class="label">${driveAvailable() ? "Sauvegarde dans un fichier" : "Sauvegarde et deuxième téléphone"}</div>
     <p class="small" style="margin:0">${driveAvailable() ? "Pour garder une copie à part ou la transmettre : enregistrez un fichier avec le menu Partager, puis récupérez-le sur un autre appareil. Les données sont <b>fusionnées</b>, rien n'est écrasé." : "Les données restent sur ce téléphone. Enregistrez une sauvegarde dans <b>Google Drive</b> (ou Fichiers) avec le menu Partager. Sur l'autre téléphone, récupérez-la depuis Drive : les données des deux téléphones sont <b>fusionnées</b>, rien n'est écrasé."}</p>
@@ -1860,6 +1863,110 @@ function chooseImport(d){
       if (x.dataset.imp === "remplacer" && !x.dataset.ok){ x.dataset.ok = 1; x.textContent = "Confirmer : remplacer tout"; return; } apply(x.dataset.imp); })));
 }
 function restore(text){ importBackup(text); }
+
+/* ---------- Stock et DLC des produits hypoprotéinés (commun à la famille, synchronisé) ----------
+   db.stock = [{id, ref?, n, qty, unit, dlc?, note?}] : un lot = un produit + une date limite. */
+const STOCK_UNITS = ["paquet", "boîte", "sachet", "pot", "bouteille", "unité"];
+const stockList = () => Array.isArray(db.stock) ? db.stock : (db.stock = []);
+const dlcDays = iso => Math.round((new Date(iso + "T12:00") - new Date(todayISO() + "T12:00")) / 864e5);
+function lotStatus(l){
+  if (!(l.qty > 0)) return {k:"out", txt:"Épuisé", col:"var(--muted)"};
+  if (!l.dlc) return {k:"ok", txt:"Sans date", col:"var(--muted)"};
+  const d = dlcDays(l.dlc);
+  if (d < 0) return {k:"exp", txt:`Périmé depuis ${-d} j`, col:"var(--high)"};
+  if (d === 0) return {k:"soon", txt:"Périme aujourd'hui", col:"var(--high)"};
+  if (d <= 7) return {k:"soon", txt:`Périme dans ${d} j`, col:"var(--high)"};
+  if (d <= 30) return {k:"month", txt:`Dans ${d} j`, col:"var(--mid)"};
+  return {k:"ok", txt:`Dans ${d} j`, col:"var(--low)"};
+}
+const stockKey = l => l.ref || "n:" + foldN(l.n);
+const stockAlerts = () => stockList().filter(l => l.qty > 0 && l.dlc && dlcDays(l.dlc) <= 7);
+function viewStock(p){
+  const all = stockList(), q = foldN(ui.stockQ || ""), f = ui.stockF || "tout";
+  const st = all.map(l => [l, lotStatus(l)]);
+  const n = k => st.filter(([, s]) => s.k === k).length;
+  const groups = new Map();
+  for (const [l, s] of st){
+    if (q && !foldN(l.n).includes(q)) continue;
+    if (f === "surv" && !["exp", "soon", "month"].includes(s.k)) continue;
+    if (f === "out" && s.k !== "out") continue;
+    const k = stockKey(l); if (!groups.has(k)) groups.set(k, []); groups.get(k).push([l, s]);
+  }
+  const first = lots => Math.min(...lots.map(([l, s]) => s.k === "out" ? 9e9 : l.dlc ? dlcDays(l.dlc) : 8e9));
+  const cards = [...groups.values()].sort((a, b) => first(a) - first(b) || a[0][0].n.localeCompare(b[0][0].n, "fr")).map(lots => {
+    lots.sort((a, b) => (a[0].dlc || "9999").localeCompare(b[0].dlc || "9999"));
+    const l0 = lots[0][0], tot = lots.reduce((s, [l]) => s + (l.qty > 0 ? l.qty : 0), 0);
+    return `<section class="card" style="gap:8px"><div class="row" style="flex-wrap:nowrap"><b class="grow">${esc(l0.n)}</b><span class="small num" style="white-space:nowrap">${tot ? `${fmt(tot)} ${esc(l0.unit || "unité")}${tot > 1 && !/s$/.test(l0.unit || "") ? "s" : ""} en stock` : `<span style="color:var(--high)">plus en stock</span>`}</span></div>
+      <div class="list">${lots.map(([l, s]) => `<div class="row" style="flex-wrap:nowrap;gap:6px">
+        <button class="item grow" data-act="stockEdit" data-id="${l.id}" style="min-height:44px;padding:6px 8px"><span class="grow"><span class="t num">${l.dlc ? "DLC " + frDate(l.dlc) : "Sans date limite"}</span><br><span class="s" style="color:${s.col};font-weight:600">${s.txt}</span>${l.note ? `<span class="s"> · ${esc(l.note)}</span>` : ""}</span></button>
+        <button class="icon-btn" data-act="stockDec" data-id="${l.id}" aria-label="Retirer 1 ${esc(l.unit || "unité")}" ${l.qty > 0 ? "" : "disabled"}>−</button>
+        <b class="num" style="min-width:2ch;text-align:center">${fmt(l.qty || 0)}</b>
+        <button class="icon-btn" data-act="stockInc" data-id="${l.id}" aria-label="Ajouter 1 ${esc(l.unit || "unité")}">+</button></div>`).join("")}</div></section>`;
+  }).join("");
+  return `
+  <div class="row"><button class="btn ghost" data-act="tabProfil">‹ Profil</button></div>
+  <section class="card"><div class="label">Stock des produits hypo</div>
+    <div class="row num" style="gap:14px;flex-wrap:wrap">
+      <span><b style="color:var(--high)">${n("exp")}</b> périmé${n("exp") > 1 ? "s" : ""}</span>
+      <span><b style="color:var(--high)">${n("soon")}</b> à finir sous 7 jours</span>
+      <span><b style="color:var(--mid)">${n("month")}</b> sous 30 jours</span>
+      <span><b>${n("out")}</b> épuisé${n("out") > 1 ? "s" : ""}</span></div>
+    <div class="small muted">Commun à toute la famille et synchronisé avec Google Drive. Touchez − quand vous ouvrez un paquet.</div>
+    <button class="btn primary block" data-act="stockAdd">${icon("plus")}Ajouter des produits reçus</button>
+    <button class="btn block" data-act="stockCopy">Copier la liste à commander</button></section>
+  ${all.length ? `<input type="search" id="stockQ" placeholder="Rechercher un produit" value="${esc(ui.stockQ || "")}" autocomplete="off">
+  <div class="chips">${[["tout","Tout"],["surv","À surveiller"],["out","Épuisés"]].map(([k, t]) => `<button class="chip" data-act="stockF" data-f="${k}" aria-pressed="${f === k}">${t}</button>`).join("")}</div>` : ""}
+  ${cards || `<div class="empty">${all.length ? "Aucun produit ne correspond." : "Ajoutez les produits reçus de l'AGEPS ou achetés, avec leur date limite : l'application vous prévient avant qu'ils périment."}</div>`}`;
+}
+/* ajout ou modification d'un lot */
+function openStockLot(id){
+  const p = P(), old = id && stockList().find(l => l.id === id);
+  const x = old ? {...old} : {n:"", ref:"", qty:1, unit:"paquet", dlc:"", note:""};
+  const prods = () => [...HYPO_FOODS.filter(f => ofRegime(f, p)), ...p.custom.filter(c => !c.hidden && c.c === "H")].sort((a, b) => a.n.localeCompare(b.n, "fr"));
+  sheet(old ? "Modifier le lot" : "Ajouter des produits", `
+    <label class="f">Produit<input type="search" id="sN" value="${esc(x.n)}" placeholder="Rechercher : coquillettes, pain, Anamix…" autocomplete="off"></label>
+    <div id="sSug"></div>
+    <div class="row" style="flex-wrap:nowrap;align-items:end"><label class="f grow">Quantité<input type="text" id="sQ" inputmode="decimal" value="${fmt(x.qty || 0)}"></label>
+      <label class="f grow">Unité<select id="sU">${[...new Set([x.unit, ...STOCK_UNITS].filter(Boolean))].map(u => `<option ${u === x.unit ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></label></div>
+    <label class="f">Date limite (DLC ou DDM)<input type="date" id="sD" value="${esc(x.dlc || "")}"></label>
+    <label class="f">Remarque (facultatif)<input type="text" id="sR" maxlength="60" value="${esc(x.note || "")}" placeholder="Ex. : commande AGEPS de décembre, placard du haut"></label>
+    <div id="sErr" class="err" role="alert"></div>
+    <button class="btn primary block" id="sSave">${old ? "Enregistrer" : "Ajouter au stock"}</button>
+    ${old ? `<button class="btn danger block" id="sDel">Supprimer ce lot</button>` : `<button class="btn block" id="sMore">Ajouter et saisir un autre lot</button>`}`, b => {
+      const nIn = b.querySelector("#sN"), sug = b.querySelector("#sSug");
+      const showSug = () => {
+        const q = foldN(nIn.value); if (!q || (x.ref && foldN(x.n) === q)){ sug.innerHTML = ""; return; }
+        const list = prods().filter(f => foldN(f.n + " " + (f.marque || "")).includes(q)).slice(0, 8);
+        sug.innerHTML = `<div class="list">${list.map(f => `<button class="item" type="button" data-ref="${esc(f.ref)}" style="min-height:40px;padding:6px 10px"><span class="grow t">${esc(f.n)}</span><span class="s">${esc(f.marque || "")}</span></button>`).join("")}</div>${list.length ? "" : `<div class="small muted">Produit hors catalogue : il sera enregistré sous ce nom.</div>`}`;
+        sug.querySelectorAll("[data-ref]").forEach(bt => bt.addEventListener("click", () => {
+          const f = prods().find(z => z.ref === bt.dataset.ref); if (!f) return;
+          x.ref = f.ref; x.n = f.n; nIn.value = f.n; sug.innerHTML = "";
+          const u = f.unit ? (f.unit.split(" ")[0]) : ""; const sel = b.querySelector("#sU");
+          if (u && STOCK_UNITS.includes(u)) sel.value = u;
+        }));
+      };
+      nIn.addEventListener("input", () => { x.n = nIn.value; x.ref = ""; showSug(); });
+      const collect = () => {
+        const n = nIn.value.trim(), qty = parseNum(b.querySelector("#sQ").value), dlc = b.querySelector("#sD").value;
+        if (n.length < 2){ b.querySelector("#sErr").textContent = "Indiquez le produit."; return null; }
+        if (isNaN(qty) || qty < 0 || qty > 999){ b.querySelector("#sErr").textContent = "La quantité doit être un nombre entre 0 et 999."; return null; }
+        return {id: old ? old.id : uid(), ref: x.ref && foldN(x.n) === foldN(n) ? x.ref : "", n, qty, unit:b.querySelector("#sU").value, dlc, note:b.querySelector("#sR").value.trim()};
+      };
+      const put = l => { const L = stockList(), i = L.findIndex(z => z.id === l.id); if (i >= 0) L[i] = {...L[i], ...l}; else L.push(l); save(); };
+      b.querySelector("#sSave").addEventListener("click", () => { const l = collect(); if (!l) return; put(l); closeSheet(); render(); toast(old ? "Lot mis à jour" : "Ajouté au stock"); });
+      const more = b.querySelector("#sMore");
+      if (more) more.addEventListener("click", () => { const l = collect(); if (!l) return; put(l); render(); toast("Ajouté : saisissez le lot suivant"); openStockLot(); });
+      const del = b.querySelector("#sDel");
+      if (del) del.addEventListener("click", () => { if (!del.dataset.ok){ del.dataset.ok = 1; del.textContent = "Confirmer la suppression"; return; } db.stock = stockList().filter(l => l.id !== old.id); save(); closeSheet(); render(); toast("Lot supprimé"); });
+    });
+}
+function stockOrderText(){
+  const g = new Map();
+  for (const l of stockList()){ const k = stockKey(l); const e = g.get(k) || {n:l.n, unit:l.unit, ok:0}; if (l.qty > 0 && !(l.dlc && dlcDays(l.dlc) < 0)) e.ok += l.qty; g.set(k, e); }
+  const need = [...g.values()].filter(e => e.ok === 0).sort((a, b) => a.n.localeCompare(b.n, "fr"));
+  const low = [...g.values()].filter(e => e.ok > 0 && e.ok <= 1).sort((a, b) => a.n.localeCompare(b.n, "fr"));
+  return {need, low, text: [`Produits à commander (${frDate(todayISO())})`, ...need.map(e => `- ${e.n}`), ...(low.length ? ["", "Bientôt épuisés (1 restant) :", ...low.map(e => `- ${e.n}`)] : [])].join("\n")};
+}
 
 /* ---------- synchronisation Google Drive (fichier dans le Drive de l'utilisateur) ----------
    Connexion OAuth « jeton » par redirection, sans serveur : portée drive.file (l'application ne voit que le fichier qu'elle a créé).
@@ -1994,6 +2101,13 @@ document.addEventListener("click", e => {
     case "sendAnon": sendRecipeAnon(t); break;
     case "addCat": ui.addCat = t.dataset.c; ui.search = ""; openAddFood.draw(); break;
     case "favFood": { const ref = t.dataset.ref, l = favF(p); p.favAliments = l.includes(ref) ? l.filter(x => x !== ref) : [...l, ref]; save(); openAddFood.draw(); break; }
+    case "goStock": location.hash = "stock"; window.scrollTo(0, 0); break;
+    case "tabProfil": location.hash = "profil"; break;
+    case "stockAdd": openStockLot(); break;
+    case "stockEdit": openStockLot(t.dataset.id); break;
+    case "stockInc": case "stockDec": { const l = stockList().find(z => z.id === t.dataset.id); if (l){ l.qty = Math.max(0, Math.round(((l.qty || 0) + (t.dataset.act === "stockInc" ? 1 : -1)) * 10) / 10); save(); render(); if (l.qty === 0) toast(`${l.n} : épuisé`); } break; }
+    case "stockF": ui.stockF = t.dataset.f; render(); break;
+    case "stockCopy": { const o = stockOrderText(); if (!o.need.length && !o.low.length){ toast("Rien à commander pour l'instant"); break; } (navigator.clipboard ? navigator.clipboard.writeText(o.text) : Promise.reject()).then(() => toast(`Liste copiée (${o.need.length} produit${o.need.length > 1 ? "s" : ""} à commander)`), () => sheet("Liste à commander", `<textarea readonly style="width:100%;min-height:200px">${esc(o.text)}</textarea>`)); break; }
     case "mSort": ui.mSort = t.dataset.s; openAddFood.draw(); break;
     case "pickFood": openWeight(t.dataset.ref); break;
     case "editItem": openWeight(dayData(p, ui.day).repas[ui.meal][+t.dataset.i].ref, +t.dataset.i); break;
@@ -2083,6 +2197,7 @@ document.addEventListener("input", e => {
     noteTimer = setTimeout(() => { save(); const s = document.getElementById("noteSaved"); if (s){ s.textContent = "Enregistré"; setTimeout(() => { if (s.isConnected) s.textContent = ""; }, 1500); } }, 400);
   }
   if (e.target.id === "findQ"){ findF.q = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById("findQ"); n.focus(); n.setSelectionRange(pos, pos); }
+  if (e.target.id === "stockQ"){ ui.stockQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById("stockQ"); n.focus(); n.setSelectionRange(pos, pos); }
   if (e.target.id === "recQ"){ ui.recQ = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById("recQ"); n.focus(); n.setSelectionRange(pos, pos); }
 });
 document.addEventListener("change", e => {

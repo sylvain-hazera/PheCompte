@@ -61,6 +61,15 @@ Les produits hypoprotéinés (pâtes, pain, biscuits…), les mélanges d'acides
 
 Si la diététicienne a fixé une cible de calories (par exemple 85 kcal par kilo), le total du jour indique si elle est atteinte. Il affiche « estimation incomplète » quand un aliment n'a pas de calories : ajoutez-les en modifiant le produit dans Mes aliments (crayon).
 
+## Stock et dates limites
+
+Onglet Profil → « Stock et DLC » : la liste des produits hypo à la maison, commune à toute la famille.
+
+1. À la livraison (commande AGEPS, achat en pharmacie ou en magasin), touchez « Ajouter des produits reçus » : le produit, la quantité, l'unité et la date limite. « Ajouter et saisir un autre lot » enchaîne les produits.
+2. Quand vous ouvrez un paquet, touchez − sur la ligne : le stock baisse d'une unité.
+3. Les produits les plus urgents s'affichent en premier. Un bandeau prévient sur l'onglet Repas quand un produit est périmé ou périme dans les 7 jours.
+4. Avant la commande suivante, « Copier la liste à commander » copie les produits épuisés ou périmés, à coller dans un message ou un e-mail.
+
 ## Recettes
 
 L'onglet **Recettes** propose des recettes pauvres en protéines et garde les vôtres.
