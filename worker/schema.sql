@@ -46,3 +46,5 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS edits (find_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL);
 -- composition déclarée par la famille (aide au choix du calcul des parts)
 CREATE TABLE IF NOT EXISTS compo (find_id TEXT PRIMARY KEY, lait INTEGER NOT NULL DEFAULT 0, cereales INTEGER NOT NULL DEFAULT 0, pdt INTEGER NOT NULL DEFAULT 0, pdt_seule INTEGER NOT NULL DEFAULT 0);
+-- corrections de valeurs proposées par les familles (statut : attente | appliquee | ignoree)
+CREATE TABLE IF NOT EXISTS corrections (id TEXT PRIMARY KEY, find_id TEXT NOT NULL, created TEXT NOT NULL, prot REAL NOT NULL, kcal REAL, note TEXT, statut TEXT NOT NULL DEFAULT 'attente', ip_hash TEXT);

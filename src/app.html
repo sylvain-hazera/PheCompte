@@ -1731,35 +1731,52 @@ const findName = x => x.product + (x.brand ? " (" + x.brand + ")" : "");
 const findInMine = (p, x) => p.custom.some(c => !c.hidden && (c.findId === x.id || foldN(c.n) === foldN(findName(x))));
 function openFindAdd(id){
   const x = (FINDS || []).find(f => f.id === id); if (!x) return;
+  const mine = !!myFinds()[x.id];
   sheet("Ajouter à mes aliments", `
-    <div><b>${esc(x.product)}</b><div class="small muted num">${fmt(x.prot)} g de protéines${x.kcal != null ? ` · ${fmt(x.kcal, 0)} kcal` : ""} pour 100 g</div></div>
-    <p class="small" style="margin:0">Comment compter ce produit dans vos repas ?</p>
+    <div><b>${esc(x.product)}</b>${x.brand ? `<div class="small muted">${esc(x.brand)}</div>` : ""}</div>
+    <p class="small" style="margin:0">Vérifiez les valeurs avec l'étiquette et corrigez-les si besoin :</p>
+    <div class="row" style="flex-wrap:nowrap"><label class="f grow">Protéines pour 100 g<input type="text" id="faProt" inputmode="decimal" value="${fmt(x.prot)}"></label><label class="f grow">kcal pour 100 g<input type="text" id="faKcal" inputmode="decimal" value="${x.kcal != null ? fmt(x.kcal) : ""}" placeholder="facultatif"></label></div>
     <div id="fOff" class="small"></div>
+    ${compoBox(x.compo || {})}
+    <label class="row" id="faCorrL" hidden style="flex-wrap:nowrap;gap:10px;cursor:pointer" for="faCorr"><input type="checkbox" id="faCorr" checked style="width:22px;height:22px;flex:none;accent-color:var(--accent)"><span class="small">${mine ? "Corriger aussi la trouvaille partagée" : "Proposer cette correction pour la trouvaille partagée (vérifiée avant publication)"}</span></label>
+    <p class="small" style="margin:0">Comment compter ce produit dans vos repas ?</p>
     <div class="list">
+      <button class="item" data-mode="C"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce</span><br><span class="s" id="faRule">Parts calculées à partir des protéines et de la composition</span></span></button>
       <button class="item" data-mode="H"><span class="cat H">Hyp</span><span class="grow"><span class="t">Produit hypoprotéiné</span><br><span class="s">Aucune part comptée (consigne AGEPS), grammes et calories enregistrés</span></span></button>
-      <button class="item" data-mode="1"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce avec lait ou céréales</span><br><span class="s">Parts calculées à partir des protéines (50 mg de Phé par g)</span></span></button>
-      <button class="item" data-mode="0"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce sans lait ni céréales</span><br><span class="s">Parts calculées à partir des protéines (32 ou 38 mg de Phé par g)</span></span></button>
-    </div>`, b => {
-    const mark = rec => { const bt = b.querySelector(`[data-mode="${rec}"]`); if (bt){ bt.style.outline = "2px solid var(--accent)"; bt.querySelector(".t").insertAdjacentHTML("beforeend", " · conseillé"); } };
-    if (x.compo){ b.querySelector("#fOff").innerHTML = `<div class="note">${esc(compoTxt(x.compo))} (déclaré par la famille qui l'a signalé). Vérifiez sur l'étiquette.</div>`; mark(compoLait(x.compo) ? "1" : "0"); }
+    </div>
+    <div id="faErr" class="err" role="alert"></div>`, b => {
+    const $ = id => b.querySelector("#" + id), box = b.querySelector("[data-compobox]");
+    const vals = () => ({prot: parseNum($("faProt").value), kcal: $("faKcal").value.trim() ? parseNum($("faKcal").value) : null});
+    const changed = () => { const v = vals(); return (!isNaN(v.prot) && v.prot !== x.prot) || (v.kcal !== (x.kcal ?? null) && !(v.kcal != null && isNaN(v.kcal))); };
+    const upd = () => { $("faCorrL").hidden = !changed(); const c = readCompo(box); $("faRule").textContent = compoLait(c) ? "Avec lait ou céréales : 50 mg de Phé par g de protéines" : "Sans lait ni céréales : 32 ou 38 mg de Phé par g de protéines"; };
+    bindCompo(box, upd); ["faProt", "faKcal"].forEach(k => $(k).addEventListener("input", upd));
+    if (x.compo) $("fOff").innerHTML = `<div class="note">Composition déclarée par la famille qui l'a signalé. Vérifiez sur l'étiquette.</div>`;
     else if (x.ean && navigator.onLine){
-      b.querySelector("#fOff").textContent = "Recherche des ingrédients sur Open Food Facts…";
+      $("fOff").textContent = "Recherche des ingrédients sur Open Food Facts…";
       fetch(`https://world.openfoodfacts.org/api/v2/product/${x.ean}.json?fields=ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`).then(r => r.json()).then(d => {
         const el = b.querySelector("#fOff"); if (!el) return;
         if (d.status !== 1 || !d.product){ el.textContent = ""; return; }
-        const f = offFlags(d.product); el.innerHTML = `<div class="note">${offAdvice(f)}</div>`;
-        const rec = f.lait || f.cereales ? "1" : f.pdt ? null : "0"; if (rec) mark(rec);
+        const f = offFlags(d.product); el.innerHTML = `<div class="note">${offAdvice(f)}</div>`; setCompo(box, {lait:f.lait, cereales:f.cereales, pdt:f.pdt});
       }).catch(() => { const el = b.querySelector("#fOff"); if (el) el.textContent = ""; });
     }
-    b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", () => {
-      const p = P(), m = el.dataset.mode, ref = "c" + uid(), name = findName(x);
+    b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", async () => {
+      const p = P(), m = el.dataset.mode, ref = "c" + uid(), name = findName(x), v = vals(), compo = readCompo(box), err = $("faErr");
+      if (isNaN(v.prot) || v.prot < 0 || v.prot > 100){ err.textContent = "Indiquez les protéines pour 100 g (nombre entre 0 et 100)."; return; }
+      if (v.kcal != null && (isNaN(v.kcal) || v.kcal < 0 || v.kcal > 900)){ err.textContent = "Les calories doivent être un nombre entre 0 et 900."; return; }
       let c;
       if (m === "H") c = {ref, n:name, c:"H", w:null};
-      else { const lait = m === "1", pr = x.prot; if (!lait && pr > 5 || lait && pr > 12){ toast("Protéines trop élevées pour ce calcul : vérifiez le type"); return; }
-        const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr, ...(x.compo ? {compo:x.compo} : {})}; }
-      if (x.kcal != null) c.kcal = x.kcal;
+      else { const lait = compoLait(compo), pr = v.prot; if (!lait && pr > 5 || lait && pr > 12){ err.textContent = "Protéines trop élevées pour ce calcul : vérifiez la valeur ou la composition."; return; }
+        const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr, compo}; }
+      if (v.kcal != null) c.kcal = v.kcal;
       c.findId = x.id;
+      const sendCorr = changed() && $("faCorr").checked;
       p.custom.push(c); save(); closeSheet(); render(); toast("Ajouté à Mes aliments");
+      if (sendCorr){
+        try {
+          if (mine){ const {id: _i, seen, gone, last_seen, created, compo: _c, ...item} = x; await api(`/trouvailles/${x.id}/modifier`, {method:"POST", body:JSON.stringify({edit:myFinds()[x.id], item:{...item, prot:v.prot, kcal:v.kcal, compo}})}); toast("Ajouté à Mes aliments, trouvaille corrigée"); loadFinds(true); }
+          else { await api(`/trouvailles/${x.id}/correction`, {method:"POST", body:JSON.stringify({prot:v.prot, kcal:v.kcal})}); toast("Ajouté à Mes aliments. Merci, correction proposée"); }
+        } catch(e){ toast("Ajouté à Mes aliments, mais correction non envoyée : " + e.message); }
+      }
     }));
   });
 }

@@ -2,7 +2,7 @@
    Aucune donnée personnelle : pas de compte, pas d'adresse IP stockée (seulement une empreinte qui change chaque jour, pour les quotas). */
 import {ALIMENTS} from "./aliments.js";
 const TYPES = ["Pâtes, riz, semoule", "Pain, biscottes", "Biscuits, gâteaux", "Farines, préparations", "Desserts", "Boissons, substituts de lait", "Plats", "Autre"];
-const LIMITS = {recette: 5, trouvaille: 20};
+const LIMITS = {recette: 5, trouvaille: 20, correction: 20};
 const today = () => new Date().toISOString().slice(0, 10);
 const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
@@ -105,19 +105,20 @@ async function buildDigest(env){
   const finds = (await env.DB.prepare("SELECT product, brand, ou, store, city, url, prot, kcal FROM trouvailles WHERE created > ? AND hidden = 0 ORDER BY created").bind(last).all()).results;
   const newRec = (await env.DB.prepare("SELECT n FROM recettes WHERE created > ? ORDER BY created").bind(last).all()).results;
   const pending = (await env.DB.prepare("SELECT COUNT(*) AS c FROM recettes WHERE statut = 'attente'").first()).c;
+  const corr = (await env.DB.prepare("SELECT COUNT(*) AS c FROM corrections WHERE statut = 'attente' AND created > ?").bind(last).first()).c;
   const e = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const where = f => f.ou === "web" ? (f.url || "web") : `${f.store}, ${f.city}`;
   const subject = `PhéCompte : ${finds.length} nouvelle${finds.length > 1 ? "s" : ""} trouvaille${finds.length > 1 ? "s" : ""}, ${pending} recette${pending > 1 ? "s" : ""} à valider`;
   const text = [subject, "", finds.length ? "Nouvelles trouvailles :" : "", ...finds.map(f => `- ${f.product}${f.brand ? " (" + f.brand + ")" : ""} : ${where(f)}`),
-    newRec.length ? "\nNouvelles recettes proposées :" : "", ...newRec.map(r => `- ${r.n}`), `\nRecettes en attente de validation : ${pending}`, `Modération : ${env.ADMIN_URL}`, `Application : ${env.SITE_URL}`].filter(s => s !== "").join("\n");
+    newRec.length ? "\nNouvelles recettes proposées :" : "", ...newRec.map(r => `- ${r.n}`), `\nRecettes en attente de validation : ${pending}`, corr ? `Corrections de valeurs proposées : ${corr}` : "", `Modération : ${env.ADMIN_URL}`, `Application : ${env.SITE_URL}`].filter(s => s !== "").join("\n");
   const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;color:#12232e;max-width:560px">
     <h2 style="font-size:18px">PhéCompte : récapitulatif du jour</h2>
     ${finds.length ? `<p><b>${finds.length} nouvelle${finds.length > 1 ? "s" : ""} trouvaille${finds.length > 1 ? "s" : ""}</b></p><ul>${finds.map(f => `<li>${e(f.product)}${f.brand ? " (" + e(f.brand) + ")" : ""} : ${e(where(f))} <span style="color:#667">· ${e(f.prot)} g de protéines/100 g</span></li>`).join("")}</ul>` : ""}
     ${newRec.length ? `<p><b>${newRec.length} nouvelle${newRec.length > 1 ? "s" : ""} recette${newRec.length > 1 ? "s" : ""} proposée${newRec.length > 1 ? "s" : ""}</b></p><ul>${newRec.map(r => `<li>${e(r.n)}</li>`).join("")}</ul>` : ""}
-    <p>Recettes en attente de validation : <b>${pending}</b></p>
+    <p>Recettes en attente de validation : <b>${pending}</b></p>${corr ? `<p>Corrections de valeurs proposées : <b>${corr}</b></p>` : ""}
     <p><a href="${e(env.ADMIN_URL)}" style="background:#0d7a70;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Ouvrir la modération</a></p>
     <p style="color:#667;font-size:13px">E-mail automatique envoyé seulement les jours avec du nouveau.</p></div>`;
-  return {nouveau: finds.length + newRec.length, subject, text, html};
+  return {nouveau: finds.length + newRec.length + corr, subject, text, html};
 }
 async function sendDigest(env, force){
   const d = await buildDigest(env);
@@ -169,6 +170,15 @@ export default {
         await updateFind(env, m[1], o); await saveCompo(env, m[1], compoOf(d.item));
         return json({ok: true}, 200, h);
       }
+      m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/correction$/);
+      if (m && req.method === "POST"){
+        const d = await req.json().catch(() => ({})), prot = num(d.prot, 0, 100), kcal = num(d.kcal, 0, 900);
+        if (prot === null) return fail("Protéines pour 100 g : nombre entre 0 et 100.", 422, h);
+        const ex = await env.DB.prepare("SELECT id FROM trouvailles WHERE id = ? AND hidden = 0").bind(m[1]).first(); if (!ex) return fail("Trouvaille introuvable.", 404, h);
+        const ih = await ipHash(req, env); if (!(await quota(env, ih, "correction"))) return fail("Limite de corrections atteinte pour aujourd'hui.", 429, h);
+        await env.DB.prepare("INSERT INTO corrections (id, find_id, created, prot, kcal, note, statut, ip_hash) VALUES (?,?,?,?,?,?,'attente',?)").bind(uid(), m[1], new Date().toISOString(), prot, kcal, clean(d.note, 200), ih).run();
+        return json({ok: true}, 201, h);
+      }
       m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/avis$/);
       if (m && req.method === "POST"){
         const d = await req.json().catch(() => ({})), kind = d.kind === "absent" ? "absent" : "vu", ih = await ipHash(req, env);
@@ -203,6 +213,8 @@ export default {
         if (path === "/admin/trouvailles" && req.method === "GET"){
           const r = await env.DB.prepare(`SELECT ${PUBLIC_COLS.split(", ").map(c => "t." + c).join(", ")}, t.hidden, ${COMPO_COLS} FROM trouvailles t ${COMPO_JOIN} ORDER BY t.created DESC LIMIT 2000`).all();
           r.results = withCompo(r.results);
+          const cs = (await env.DB.prepare("SELECT id, find_id, created, prot, kcal, note FROM corrections WHERE statut = 'attente' ORDER BY created").all()).results;
+          for (const t of r.results) t.corrections = cs.filter(c => c.find_id === t.id);
           return json({ok: true, trouvailles: r.results});
         }
         if (path === "/admin/recettes" && req.method === "GET"){
@@ -216,6 +228,13 @@ export default {
           if (d.action === "supprimer") await env.DB.prepare("DELETE FROM recettes WHERE id = ?").bind(mr[1]).run();
           else { const st = {valider:"validee", refuser:"refusee", attente:"attente"}[d.action]; if (!st) return fail("Action inconnue.");
             await env.DB.prepare("UPDATE recettes SET statut = ?, moderated = ? WHERE id = ?").bind(st, now, mr[1]).run(); }
+          return json({ok: true});
+        }
+        m = path.match(/^\/admin\/corrections\/([a-f0-9]{12})$/);
+        if (m && req.method === "POST"){
+          const d = await req.json().catch(() => ({})), c = await env.DB.prepare("SELECT find_id, prot, kcal FROM corrections WHERE id = ?").bind(m[1]).first(); if (!c) return fail("Correction introuvable.", 404);
+          if (d.action === "appliquer") await env.DB.prepare("UPDATE trouvailles SET prot = ?, kcal = COALESCE(?, kcal) WHERE id = ?").bind(c.prot, c.kcal, c.find_id).run();
+          await env.DB.prepare("UPDATE corrections SET statut = ? WHERE id = ?").bind(d.action === "appliquer" ? "appliquee" : "ignoree", m[1]).run();
           return json({ok: true});
         }
         m = path.match(/^\/admin\/trouvailles\/([a-f0-9]{12})$/);
@@ -251,7 +270,7 @@ let T="",V="recettes";const o=document.getElementById("o");const esc=s=>String(s
 const H=()=>({Authorization:"Bearer "+T,"Content-Type":"application/json"});
 async function load(){const r=await fetch("/admin/"+V,{headers:H()});if(!r.ok){o.textContent="Mot de passe incorrect.";return;}document.getElementById("tabs").hidden=false;const d=await r.json();
 if(V==="trouvailles"){if(!d.trouvailles.length){o.innerHTML="<p>Aucune trouvaille pour l'instant.</p>";return;}
-o.innerHTML="<table><tr><th>Produit</th><th>Où</th><th>Valeurs</th><th>Avis</th><th></th></tr>"+d.trouvailles.map(x=>"<tr class='"+(x.hidden?"h":"")+"'><td><b>"+esc(x.product)+"</b><br><span class=m>"+esc(x.brand)+" · "+esc(x.type)+"<br>"+esc(x.created.slice(0,10))+"</span></td><td>"+esc(x.ou==="web"?x.url:x.store+", "+x.city)+"</td><td>"+esc(x.prot)+" g prot. · "+esc(x.kcal??"?")+" kcal /100 g</td><td>vu "+x.seen+" · absent "+x.gone+"</td><td><button data-k='trouvailles' data-a='"+(x.hidden?"afficher":"masquer")+"' data-i='"+x.id+"'>"+(x.hidden?"Réafficher":"Masquer")+"</button> <button data-k='trouvailles' data-a='corriger' data-i='"+x.id+"' data-p='"+esc(x.prot)+"' data-c='"+esc(x.kcal??"")+"' data-n='"+esc(x.product)+"'>Corriger</button> <button data-k='trouvailles' data-a='supprimer' data-i='"+x.id+"'>Supprimer</button></td></tr>").join("")+"</table>";return;}
+o.innerHTML="<table><tr><th>Produit</th><th>Où</th><th>Valeurs</th><th>Avis</th><th></th></tr>"+d.trouvailles.map(x=>"<tr class='"+(x.hidden?"h":"")+"'><td><b>"+esc(x.product)+"</b><br><span class=m>"+esc(x.brand)+" · "+esc(x.type)+"<br>"+esc(x.created.slice(0,10))+"</span></td><td>"+esc(x.ou==="web"?x.url:x.store+", "+x.city)+"</td><td>"+esc(x.prot)+" g prot. · "+esc(x.kcal??"?")+" kcal /100 g"+(x.corrections||[]).map(c=>"<div class=b style='margin-top:6px'>Correction proposée : "+esc(c.prot)+" g"+(c.kcal!=null?" · "+esc(c.kcal)+" kcal":"")+(c.note?" « "+esc(c.note)+" »":"")+" <button data-k='corrections' data-a='appliquer' data-i='"+c.id+"'>Appliquer</button> <button data-k='corrections' data-a='ignorer' data-i='"+c.id+"'>Ignorer</button></div>").join("")+"</td><td>vu "+x.seen+" · absent "+x.gone+"</td><td><button data-k='trouvailles' data-a='"+(x.hidden?"afficher":"masquer")+"' data-i='"+x.id+"'>"+(x.hidden?"Réafficher":"Masquer")+"</button> <button data-k='trouvailles' data-a='corriger' data-i='"+x.id+"' data-p='"+esc(x.prot)+"' data-c='"+esc(x.kcal??"")+"' data-n='"+esc(x.product)+"'>Corriger</button> <button data-k='trouvailles' data-a='supprimer' data-i='"+x.id+"'>Supprimer</button></td></tr>").join("")+"</table>";return;}
 if(!d.recettes.length){o.innerHTML="<p>Aucune recette proposée pour l'instant.</p>";return;}
 const L={attente:"En attente",validee:"Validée",refusee:"Refusée"};
 o.innerHTML=d.recettes.map(x=>"<div class='r "+x.statutRecette+"'><span class=b>"+L[x.statutRecette]+"</span> <b>"+esc(x.n)+"</b> <span class=m>"+esc(x.t)+" · "+esc(x.lv)+" · "+esc(x.min)+" min"+(x.p?" · "+esc(x.p)+" pers.":"")+" · envoyée le "+esc(x.created.slice(0,10))+(x.auteur?" par "+esc(x.auteur):"")+"</span>"+
