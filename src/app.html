@@ -700,7 +700,7 @@ const compoTxt = c => { if (!c) return ""; const l = [c.lait && "lait", c.cereal
 function bindCompo(root, onChange, showRule = true){
   if (!root) return;
   const upd = e => { root.querySelector("[data-pdts]").hidden = !root.querySelector('[data-compo="pdt"]').checked; const c = readCompo(root);
-    root.querySelector("[data-compo-out]").innerHTML = showRule ? (compoLait(c) ? "Calcul des parts : <b>avec lait ou céréales</b> (50 mg de Phé par g de protéines)" : "Calcul des parts : <b>sans lait ni céréales</b> (32 ou 38 mg de Phé par g de protéines)") : "";
+    root.querySelector("[data-compo-out]").innerHTML = showRule ? (compoLait(c) ? "Type conseillé : <b>avec lait ou céréales</b> (50 mg de Phé par g de protéines)" : "Type conseillé : <b>sans lait ni céréales</b> (32 ou 38 mg de Phé par g de protéines)") : "";
     onChange && onChange(c, e); };
   root.querySelectorAll("[data-compo]").forEach(x => x.addEventListener("change", e => { if (e.isTrusted) root.dataset.touched = "1"; upd(e); })); upd();
   return upd;
@@ -740,7 +740,7 @@ function openAddFood(){
         `;
       else body += `<p class="small muted" style="margin:0">Pour un produit du commerce sans aspartame, la part de Phé se calcule à partir des protéines indiquées sur l'étiquette (pour 100 g). Si l'équipe médicale vous a donné le nombre de parts d'une portion (par exemple un biberon de lait infantile), choisissez « Je connais le nombre de parts ».</p>
         <label class="f">Type de produit
-          <select id="eLait"><option value="prot">Produit du commerce : protéines de l'étiquette</option><option value="pp">Je connais le nombre de parts (biberon, portion…)</option></select></label>
+          <select id="eLait"><option value="0">Produit du commerce sans lait ni céréales (fruits, légumes, avec ou sans pommes de terre)</option><option value="1">Produit du commerce avec lait ou céréales (ou pommes de terre seules)</option><option value="pp">Je connais le nombre de parts (biberon, portion…)</option></select></label>
         <label class="f">Nom du produit<input type="text" id="eNom" placeholder="Ex. : purée de carottes, biberon de lait de croissance" maxlength="60"></label>
         <label class="f" id="eProtF">Protéines pour 100 g (g)<input type="text" id="eProt" inputmode="decimal" placeholder="Ex. : 0,8"></label>
         <div id="eCompoW">${compoBox()}</div>
@@ -790,7 +790,7 @@ function openAddFood(){
     if (lait){
       const upd = () => { const pp = lait.value === "pp"; document.getElementById("eProtF").hidden = pp; const cw = document.getElementById("eCompoW"); if (cw) cw.hidden = pp; document.getElementById("ePpF").hidden = !pp; document.getElementById("eKcalL").textContent = pp ? "Calories par portion (kcal, facultatif)" : "Calories pour 100 g (kcal, facultatif)"; document.getElementById("ePrev").textContent = customCalc().msg; };
       ["eProt","ePp","eUnit"].forEach(id => document.getElementById(id).addEventListener("input", upd)); lait.addEventListener("change", upd);
-      bindCompo(document.querySelector("#eCompoW [data-compobox]"), () => upd());
+      bindCompo(document.querySelector("#eCompoW [data-compobox]"), (c, e) => { if (e && lait.value !== "pp") lait.value = compoLait(c) ? "1" : "0"; upd(); });
     }
     const hk = document.getElementById("hKcal");
     if (hk){ const upd = () => { document.getElementById("hPrev").textContent = hypoCalc().msg; }; hk.addEventListener("input", upd); upd(); }
@@ -858,7 +858,7 @@ function customCalc(){
     const w = v > 0 ? Math.round(100 * rg().mg * 100 / v) / 100 : null;
     return {ok:true, w, aa:v, msg: w ? `1 part de lysine = ${fmt(w)} g de ce produit` : "Sans lysine : ce produit ne compte pas de part."};
   }
-  const cb = document.querySelector("#eCompoW [data-compobox]"), compo = type === "prot" && cb ? readCompo(cb) : null, lait = compo ? compoLait(compo) : type === "1";
+  const cb = document.querySelector("#eCompoW [data-compobox]"), compo = (type === "1" || type === "0") && cb && cb.dataset.touched ? readCompo(cb) : null, lait = type === "1";
   const prot = parseNum(document.getElementById("eProt").value);
   const max = lait ? 12 : 5;
   if (isNaN(prot)) return {ok:false, msg:"Saisissez la quantité de protéines.", lait};
@@ -1741,14 +1741,16 @@ function openFindAdd(id){
     <label class="row" id="faCorrL" hidden style="flex-wrap:nowrap;gap:10px;cursor:pointer" for="faCorr"><input type="checkbox" id="faCorr" checked style="width:22px;height:22px;flex:none;accent-color:var(--accent)"><span class="small">${mine ? "Corriger aussi la trouvaille partagée" : "Proposer cette correction pour la trouvaille partagée (vérifiée avant publication)"}</span></label>
     <p class="small" style="margin:0">Comment compter ce produit dans vos repas ?</p>
     <div class="list">
-      <button class="item" data-mode="C"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce</span><br><span class="s" id="faRule">Parts calculées à partir des protéines et de la composition</span></span></button>
+      <button class="item" data-mode="1"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce avec lait ou céréales</span><br><span class="s">Parts calculées à partir des protéines (50 mg de Phé par g)</span></span></button>
+      <button class="item" data-mode="0"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce sans lait ni céréales</span><br><span class="s">Parts calculées à partir des protéines (32 ou 38 mg de Phé par g)</span></span></button>
       <button class="item" data-mode="H"><span class="cat H">Hyp</span><span class="grow"><span class="t">Produit hypoprotéiné</span><br><span class="s">Aucune part comptée (consigne AGEPS), grammes et calories enregistrés</span></span></button>
     </div>
     <div id="faErr" class="err" role="alert"></div>`, b => {
     const $ = id => b.querySelector("#" + id), box = b.querySelector("[data-compobox]");
     const vals = () => ({prot: parseNum($("faProt").value), kcal: $("faKcal").value.trim() ? parseNum($("faKcal").value) : null});
     const changed = () => { const v = vals(); return (!isNaN(v.prot) && v.prot !== x.prot) || (v.kcal !== (x.kcal ?? null) && !(v.kcal != null && isNaN(v.kcal))); };
-    const upd = () => { $("faCorrL").hidden = !changed(); const c = readCompo(box); $("faRule").textContent = compoLait(c) ? "Avec lait ou céréales : 50 mg de Phé par g de protéines" : "Sans lait ni céréales : 32 ou 38 mg de Phé par g de protéines"; };
+    const upd = () => { $("faCorrL").hidden = !changed(); const rec = compoLait(readCompo(box)) ? "1" : "0";
+      b.querySelectorAll('[data-mode="1"], [data-mode="0"]').forEach(bt => { const on = bt.dataset.mode === rec; bt.style.outline = on ? "2px solid var(--accent)" : ""; const t = bt.querySelector(".t"); t.textContent = t.textContent.replace(" · conseillé", "") + (on ? " · conseillé" : ""); }); };
     bindCompo(box, upd); ["faProt", "faKcal"].forEach(k => $(k).addEventListener("input", upd));
     if (x.compo) $("fOff").innerHTML = `<div class="note">Composition déclarée par la famille qui l'a signalé. Vérifiez sur l'étiquette.</div>`;
     else if (x.ean && navigator.onLine){
@@ -1765,7 +1767,7 @@ function openFindAdd(id){
       if (v.kcal != null && (isNaN(v.kcal) || v.kcal < 0 || v.kcal > 900)){ err.textContent = "Les calories doivent être un nombre entre 0 et 900."; return; }
       let c;
       if (m === "H") c = {ref, n:name, c:"H", w:null};
-      else { const lait = compoLait(compo), pr = v.prot; if (!lait && pr > 5 || lait && pr > 12){ err.textContent = "Protéines trop élevées pour ce calcul : vérifiez la valeur ou la composition."; return; }
+      else { const lait = m === "1", pr = v.prot; if (!lait && pr > 5 || lait && pr > 12){ err.textContent = "Protéines trop élevées pour ce calcul : vérifiez la valeur ou le type."; return; }
         const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr, compo}; }
       if (v.kcal != null) c.kcal = v.kcal;
       c.findId = x.id;
