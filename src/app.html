@@ -702,10 +702,10 @@ function bindCompo(root, onChange, showRule = true){
   const upd = e => { root.querySelector("[data-pdts]").hidden = !root.querySelector('[data-compo="pdt"]').checked; const c = readCompo(root);
     root.querySelector("[data-compo-out]").innerHTML = showRule ? (compoLait(c) ? "Calcul des parts : <b>avec lait ou céréales</b> (50 mg de Phé par g de protéines)" : "Calcul des parts : <b>sans lait ni céréales</b> (32 ou 38 mg de Phé par g de protéines)") : "";
     onChange && onChange(c, e); };
-  root.querySelectorAll("[data-compo]").forEach(x => x.addEventListener("change", upd)); upd();
+  root.querySelectorAll("[data-compo]").forEach(x => x.addEventListener("change", e => { if (e.isTrusted) root.dataset.touched = "1"; upd(e); })); upd();
   return upd;
 }
-const setCompo = (root, c) => { if (!root || !c) return; for (const k of ["lait", "cereales", "pdt", "pdt_seule"]){ const x = root.querySelector(`[data-compo="${k}"]`); if (x) x.checked = !!c[k]; } root.querySelector('[data-compo="pdt"]').dispatchEvent(new Event("change")); };
+const setCompo = (root, c) => { if (!root || !c || root.dataset.touched) return; for (const k of ["lait", "cereales", "pdt", "pdt_seule"]){ const x = root.querySelector(`[data-compo="${k}"]`); if (x) x.checked = !!c[k]; } root.querySelector('[data-compo="pdt"]').dispatchEvent(new Event("change")); };
 function openAddFood(){
   const p = P();
   const cats = [["F","Fruits"],["L","Légumes"],["E","Emballés"],["H","Hypo"],["M","Mes aliments"]];
