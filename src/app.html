@@ -741,6 +741,10 @@ function openAddFood(){
       else body += `<p class="small muted" style="margin:0">Pour un produit du commerce sans aspartame, la part de Phé se calcule à partir des protéines indiquées sur l'étiquette (pour 100 g). Si l'équipe médicale vous a donné le nombre de parts d'une portion (par exemple un biberon de lait infantile), choisissez « Je connais le nombre de parts ».</p>
         <label class="f">Type de produit
           <select id="eLait"><option value="0">Produit du commerce sans lait ni céréales (fruits, légumes, avec ou sans pommes de terre)</option><option value="1">Produit du commerce avec lait ou céréales (ou pommes de terre seules)</option><option value="pp">Je connais le nombre de parts (biberon, portion…)</option></select></label>
+        <div class="f" id="eEanF"><span>Code-barres (facultatif)</span><div class="row" style="flex-wrap:nowrap"><input type="text" id="eEan" inputmode="numeric" maxlength="14" placeholder="Remplit le nom et les valeurs" class="grow">
+          ${canScan() ? `<button class="btn" type="button" id="eScan">Scanner</button>` : ""}<button class="btn" type="button" id="eOff">Rechercher</button></div></div>
+        <video id="eVid" playsinline muted hidden style="width:100%;border-radius:12px;background:#000"></video>
+        <div id="eOffMsg" class="small"></div>
         <label class="f">Nom du produit<input type="text" id="eNom" placeholder="Ex. : purée de carottes, biberon de lait de croissance" maxlength="60"></label>
         <label class="f" id="eProtF">Protéines pour 100 g (g)<input type="text" id="eProt" inputmode="decimal" placeholder="Ex. : 0,8"></label>
         <div id="eCompoW">${compoBox()}</div>
@@ -749,7 +753,9 @@ function openAddFood(){
         <div id="ePrev" class="note num">Saisissez la quantité de protéines.</div>
         <div id="eErr" class="err" role="alert"></div>
         `;
-      body += `<button class="btn primary block" data-act="saveCustom">Enregistrer et choisir la quantité</button>`;
+      body += `<button class="btn primary block" data-act="saveCustom">Enregistrer et choisir la quantité</button>
+        <button class="btn block" data-act="saveCustom" data-only="1">Enregistrer dans Mes aliments seulement</button>
+        <p class="small muted" style="margin:0">Le produit reste dans votre appli (et vos appareils synchronisés) : il n'est pas partagé avec les autres familles.</p>`;
     } else if (ui.addCat === "H"){
       const hy = p.custom.filter(c => !c.hidden && c.c === "H");
       const q = ui.search.trim().toLowerCase();
@@ -790,7 +796,29 @@ function openAddFood(){
     if (lait){
       const upd = () => { const pp = lait.value === "pp"; document.getElementById("eProtF").hidden = pp; const cw = document.getElementById("eCompoW"); if (cw) cw.hidden = pp; document.getElementById("ePpF").hidden = !pp; document.getElementById("eKcalL").textContent = pp ? "Calories par portion (kcal, facultatif)" : "Calories pour 100 g (kcal, facultatif)"; document.getElementById("ePrev").textContent = customCalc().msg; };
       ["eProt","ePp","eUnit"].forEach(id => document.getElementById(id).addEventListener("input", upd)); lait.addEventListener("change", upd);
-      bindCompo(document.querySelector("#eCompoW [data-compobox]"), (c, e) => { if (e && lait.value !== "pp") lait.value = compoLait(c) ? "1" : "0"; upd(); });
+      const ecb = document.querySelector("#eCompoW [data-compobox]");
+      bindCompo(ecb, (c, e) => { if (e && lait.value !== "pp") lait.value = compoLait(c) ? "1" : "0"; upd(); });
+      const eOffB = document.getElementById("eOff");
+      const eOff = async () => {
+        const ean = document.getElementById("eEan").value.replace(/\D/g, ""), msg = document.getElementById("eOffMsg");
+        if (ean.length < 8){ msg.textContent = "Saisissez le code-barres (8 à 14 chiffres)."; return; }
+        msg.textContent = "Recherche sur Open Food Facts…";
+        try {
+          const pr = await offProduct(ean); if (!pr) throw 0;
+          const nu = pr.nutriments || {}, set = (id, v) => { if (v != null && v !== "") document.getElementById(id).value = typeof v === "number" ? dec(v) : v; };
+          const nm = pr.product_name_fr || pr.product_name || "", br = (pr.brands || "").split(",")[0].trim();
+          set("eNom", nm && br ? `${nm} (${br})` : nm || br);
+          if (lait.value === "pp") lait.value = "0";
+          set("eProt", nu.proteins_100g); set("eKcal", nu["energy-kcal_100g"]);
+          const f = offFlags(pr); setCompo(ecb, {lait:f.lait, cereales:f.cereales, pdt:f.pdt}); if (!ecb.dataset.touched) lait.value = f.lait || f.cereales ? "1" : "0";
+          ["eProt", "eKcal"].forEach(id => { document.getElementById(id).style.outline = "2px solid var(--mid)"; });
+          msg.innerHTML = `<span style="color:var(--high);font-weight:600">Trouvé sur Open Food Facts : comparez les protéines et les calories avec l'étiquette, elles peuvent être fausses.</span><div style="margin-top:6px">${offAdvice(f)}</div>`;
+          upd();
+        } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : remplissez les champs depuis l'étiquette."; }
+      };
+      if (eOffB) eOffB.addEventListener("click", eOff);
+      const eSc = document.getElementById("eScan");
+      if (eSc) eSc.addEventListener("click", async () => { try { const v = await scanBarcode(document.getElementById("eVid"), document.getElementById("eOffMsg")); if (v){ document.getElementById("eEan").value = v; eOff(); } } catch(e){ document.getElementById("eOffMsg").textContent = "Caméra indisponible : saisissez le code-barres à la main."; } });
     }
     const hk = document.getElementById("hKcal");
     if (hk){ const upd = () => { document.getElementById("hPrev").textContent = hypoCalc().msg; }; hk.addEventListener("input", upd); upd(); }
@@ -1634,6 +1662,24 @@ function offAdvice(f){
   if (!ing.length) return "Open Food Facts : ni lait, ni céréales, ni pomme de terre repérés dans les ingrédients. Vérifiez sur l'étiquette.";
   return `<b>Open Food Facts : contient ${ing.join(", ").replace(/, ([^,]*)$/, " et $1")}.</b> ` + (f.lait || f.cereales ? "Type conseillé : « avec lait ou céréales »." : "Légumes avec pommes de terre : « sans lait ni céréales » ; pommes de terre seules : « avec lait ou céréales ».") + " Vérifiez sur l'étiquette.";
 }
+/* code-barres : lecture avec la caméra (Android/Chrome) et fiche Open Food Facts */
+const canScan = () => "BarcodeDetector" in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+async function scanBarcode(vid, msg){
+  const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}); vid.srcObject = st; vid.hidden = false; await vid.play();
+  const det = new window.BarcodeDetector({formats:["ean_13", "ean_8", "upc_a", "upc_e"]}); msg.textContent = "Visez le code-barres…";
+  const stop = () => { st.getTracks().forEach(t => t.stop()); vid.hidden = true; };
+  const t0 = Date.now();
+  return new Promise(res => { const loop = async () => {
+    if (!vid.isConnected){ stop(); return res(null); }
+    const c = await det.detect(vid).catch(() => []);
+    if (c.length){ stop(); return res(c[0].rawValue); }
+    if (Date.now() - t0 > 30000){ stop(); msg.textContent = "Code-barres non lu : saisissez-le à la main."; return res(null); }
+    requestAnimationFrame(loop); }; loop(); });
+}
+async function offProduct(ean){
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`);
+  const d = await r.json(); return d.status === 1 && d.product ? d.product : null;
+}
 /* trouvailles signalées depuis cet appareil : jeton de modification remis par le service */
 const MINE_KEY = "phecompte.mesTrouvailles";
 const myFinds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "{}"); } catch(e){ return {}; } };
@@ -2231,7 +2277,9 @@ document.addEventListener("click", e => {
       const ref = "c" + uid();
       const c = r.pp != null ? {ref, n:nom, pp:r.pp, unit:r.unit, c:"C"} : r.aa != null ? {ref, n:nom, w:r.w, c:"C", aa:r.aa} : {ref, n:nom, w:r.w, c:"C", lait:r.lait, prot:r.prot, ...(r.compo ? {compo:r.compo} : {})};
       if (kc.v != null) c.kcal = kc.v;
-      p.custom.push(c); save(); openWeight(ref); break;
+      p.custom.push(c); save();
+      if (t.dataset.only){ ui.addCat = "M"; ui.search = ""; openAddFood(); toast("Enregistré dans Mes aliments"); } else openWeight(ref);
+      break;
     }
     case "saveHypo": {
       const nom = document.getElementById("hNom").value.trim(), r = hypoCalc(), err = document.getElementById("hErr");
