@@ -791,10 +791,25 @@ function openEditCustom(ref){
   sheet("Modifier « " + c.n + " »", `
     <label class="f">Nom<input type="text" id="cNom" maxlength="60" value="${esc(c.n)}"></label>
     <label class="f">${c.pp != null ? `Calories par ${esc(c.unit || "portion")} (kcal)` : "Calories pour 100 g (kcal)"}<input type="text" id="cKcal" inputmode="decimal" value="${c.kcal != null ? fmt(c.kcal) : ""}" placeholder="Facultatif"></label>
-    <p class="small muted" style="margin:0">${esc(ruleTxt(c))}. Les parts ne se modifient pas ici, pour ne pas fausser l'historique : si la recette du produit change, créez un nouveau produit.</p>
+    ${c.c === "C" && c.prot != null && c.pp == null && c.aa == null ? `<label class="f">Type de produit<select id="cType">
+      <option value="0" ${!c.lait ? "selected" : ""}>Sans lait ni céréales (fruits, légumes, avec ou sans pommes de terre)</option>
+      <option value="1" ${c.lait ? "selected" : ""}>Avec lait ou céréales (ou pommes de terre seules)</option>
+      <option value="H">Produit hypoprotéiné (aucune part)</option></select></label>
+      <label class="f">Protéines pour 100 g (g)<input type="text" id="cProt" inputmode="decimal" value="${fmt(c.prot)}"></label>
+      <div class="note small num" id="cPrev"></div>
+      <p class="small muted" style="margin:0">Corriger le type ou les protéines recalcule aussi les repas déjà saisis avec ce produit. Si la recette du produit a changé, créez plutôt un nouveau produit.</p>`
+      : `<p class="small muted" style="margin:0">${esc(ruleTxt(c))}. Les parts ne se modifient pas ici, pour ne pas fausser l'historique : si la recette du produit change, créez un nouveau produit.</p>`}
     <div id="cErr" class="err" role="alert"></div>
     <button class="btn primary block" id="cSave">Enregistrer</button>`, b => {
+      const ty = b.querySelector("#cType"), pi = b.querySelector("#cProt");
+      const calcW = () => { const t = ty.value, pr = parseNum(pi.value); if (t === "H") return {ok:true, h:true}; const lait = t === "1";
+        if (isNaN(pr) || pr < 0 || pr > (lait ? 12 : 5)) return {ok:false, msg:`Les protéines doivent être entre 0 et ${lait ? 12 : 5} g pour ce type.`};
+        return {ok:true, lait, pr, w: pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null}; };
+      const prev = () => { const r = calcW(); b.querySelector("#cPrev").textContent = !r.ok ? r.msg : r.h ? "Produit hypoprotéiné : aucune part comptée." : r.w ? `1 part = ${fmt(r.w)} g de ce produit (avant : ${c.w ? fmt(c.w) + " g" : "aucune part"})` : "Sans protéines : aucune part."; };
+      if (ty){ ty.addEventListener("change", prev); pi.addEventListener("input", prev); prev(); }
       b.querySelector("#cSave").addEventListener("click", () => {
+        if (ty){ const r = calcW(); if (!r.ok){ b.querySelector("#cErr").textContent = r.msg; return; }
+          if (r.h){ c.c = "H"; c.w = null; delete c.lait; delete c.prot; } else { c.lait = r.lait; c.prot = r.pr; c.w = r.w; } }
         const n = b.querySelector("#cNom").value.trim(), k = optNum("cKcal", c.pp != null ? 5000 : 900);
         if (n.length < 2){ b.querySelector("#cErr").textContent = "Indiquez un nom."; return; }
         if (k.err){ b.querySelector("#cErr").textContent = "Les calories doivent être un nombre positif."; return; }
@@ -1582,6 +1597,17 @@ function viewTrouvailles(p){
   ${findsState === "error" ? `<div class="warn small">Impossible de charger les trouvailles. Vérifiez la connexion. <button class="btn ghost" data-act="findReload" style="min-height:0;padding:0 4px">Réessayer</button></div>` : ""}
   ${FINDS === null && findsState === "loading" ? `<div class="empty">Chargement…</div>` : list.length ? list.map(row).join("") : FINDS ? `<div class="empty">${FINDS.length ? "Aucune trouvaille ne correspond." : "Aucune trouvaille pour l'instant. Soyez le premier à en signaler une !"}</div>` : ""}`;
 }
+/* ingrédients repérés dans une fiche Open Food Facts : lait, céréales, pomme de terre (indice pour choisir le type de produit) */
+function offFlags(pr){
+  const txt = foldN([pr.ingredients_text_fr, pr.ingredients_text, (pr.ingredients_tags || []).join(" "), (pr.allergens_tags || []).join(" ")].join(" ")), has = re => re.test(txt);
+  return {lait: has(/en:milk|\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine/), cereales: has(/en:gluten|en:wheat|en:rice|en:oat|en:barley|en:maize|\bble\b|\briz\b|avoine|orge|mais\b|semoule|farine|cereale|amidon de ble|pates\b|biscuit/), pdt: has(/pomme(s)? de terre|en:potato/)};
+}
+function offAdvice(f){
+  if (!f) return "";
+  const ing = [f.lait && "du lait", f.cereales && "des céréales", f.pdt && "de la pomme de terre"].filter(Boolean);
+  if (!ing.length) return "Open Food Facts : ni lait, ni céréales, ni pomme de terre repérés dans les ingrédients. Vérifiez sur l'étiquette.";
+  return `<b>Open Food Facts : contient ${ing.join(", ").replace(/, ([^,]*)$/, " et $1")}.</b> ` + (f.lait || f.cereales ? "Type conseillé : « avec lait ou céréales »." : "Légumes avec pommes de terre : « sans lait ni céréales » ; pommes de terre seules : « avec lait ou céréales ».") + " Vérifiez sur l'étiquette.";
+}
 /* trouvailles signalées depuis cet appareil : jeton de modification remis par le service */
 const MINE_KEY = "phecompte.mesTrouvailles";
 const myFinds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "{}"); } catch(e){ return {}; } };
@@ -1617,13 +1643,14 @@ function openFindNew(edit){
         if (ean.length < 8){ msg.textContent = "Saisissez le code-barres (8 à 14 chiffres)."; return; }
         msg.textContent = "Recherche sur Open Food Facts…";
         try {
-          const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments`);
+          const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`);
           const d = await r.json(); if (d.status !== 1 || !d.product) throw 0;
           const pr = d.product, nu = pr.nutriments || {};
           set("nProd", pr.product_name_fr || pr.product_name); set("nBrand", (pr.brands || "").split(",")[0].trim());
           set("nProt", nu.proteins_100g); set("nKcal", nu["energy-kcal_100g"]);
           const qm = String(pr.quantity || "").match(/([\d.,]+)\s*(g|kg)\b/i); if (qm) set("nWeight", parseNum(qm[1]) * (qm[2].toLowerCase() === "kg" ? 1000 : 1));
           msg.innerHTML = `<span style="color:var(--high);font-weight:600">Trouvé sur Open Food Facts : comparez les protéines et les calories avec l'étiquette, elles peuvent être fausses.</span>`;
+          msg.innerHTML += `<div style="margin-top:6px">${offAdvice(offFlags(pr))}</div>`;
           fromOff = true; $("nChkL").hidden = false; $("nChk").checked = false; ["nProt", "nKcal"].forEach(id => { $(id).style.outline = "2px solid var(--mid)"; $(id).addEventListener("input", () => { $(id).style.outline = ""; }, {once:true}); });
         } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : remplissez les champs depuis l'étiquette."; }
       };
@@ -1676,11 +1703,22 @@ function openFindAdd(id){
   sheet("Ajouter à mes aliments", `
     <div><b>${esc(x.product)}</b><div class="small muted num">${fmt(x.prot)} g de protéines${x.kcal != null ? ` · ${fmt(x.kcal, 0)} kcal` : ""} pour 100 g</div></div>
     <p class="small" style="margin:0">Comment compter ce produit dans vos repas ?</p>
+    <div id="fOff" class="small"></div>
     <div class="list">
       <button class="item" data-mode="H"><span class="cat H">Hyp</span><span class="grow"><span class="t">Produit hypoprotéiné</span><br><span class="s">Aucune part comptée (consigne AGEPS), grammes et calories enregistrés</span></span></button>
       <button class="item" data-mode="1"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce avec lait ou céréales</span><br><span class="s">Parts calculées à partir des protéines (50 mg de Phé par g)</span></span></button>
       <button class="item" data-mode="0"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce sans lait ni céréales</span><br><span class="s">Parts calculées à partir des protéines (32 ou 38 mg de Phé par g)</span></span></button>
-    </div>`, b => b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", () => {
+    </div>`, b => {
+    if (x.ean && navigator.onLine){
+      b.querySelector("#fOff").textContent = "Recherche des ingrédients sur Open Food Facts…";
+      fetch(`https://world.openfoodfacts.org/api/v2/product/${x.ean}.json?fields=ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`).then(r => r.json()).then(d => {
+        const el = b.querySelector("#fOff"); if (!el) return;
+        if (d.status !== 1 || !d.product){ el.textContent = ""; return; }
+        const f = offFlags(d.product); el.innerHTML = `<div class="note">${offAdvice(f)}</div>`;
+        const rec = f.lait || f.cereales ? "1" : f.pdt ? null : "0"; if (rec){ const bt = b.querySelector(`[data-mode="${rec}"]`); if (bt){ bt.style.outline = "2px solid var(--accent)"; bt.querySelector(".t").insertAdjacentHTML("beforeend", " · conseillé"); } }
+      }).catch(() => { const el = b.querySelector("#fOff"); if (el) el.textContent = ""; });
+    }
+    b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", () => {
       const p = P(), m = el.dataset.mode, ref = "c" + uid(), name = x.product + (x.brand ? " (" + x.brand + ")" : "");
       let c;
       if (m === "H") c = {ref, n:name, c:"H", w:null};
@@ -1688,7 +1726,8 @@ function openFindAdd(id){
         const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr}; }
       if (x.kcal != null) c.kcal = x.kcal;
       p.custom.push(c); save(); closeSheet(); toast("Ajouté à Mes aliments");
-    })));
+    }));
+  });
 }
 async function findVote(btn){
   const id = btn.dataset.id, k = btn.dataset.k;
