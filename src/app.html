@@ -1611,7 +1611,8 @@ function viewTrouvailles(p){
         <button class="btn" data-act="findVote" data-id="${x.id}" data-k="absent" ${v[x.id] ? "disabled" : ""} style="min-height:38px;padding:6px 10px">Plus disponible</button>
         ${myFinds()[x.id] ? `<button class="btn" data-act="findEdit" data-id="${x.id}" style="min-height:38px;padding:6px 10px">Modifier</button>` : ""}
       </div>
-      <button class="btn block" data-act="findAdd" data-id="${x.id}" style="min-height:44px;border:2px solid var(--accent);color:var(--accent);font-weight:700">${icon("plus")}Ajouter à Mes aliments</button>${myFinds()[x.id] ? `<div class="small muted">Signalée depuis ce téléphone : vous pouvez la corriger.</div>` : ""}</article>`;
+      ${findInMine(p, x) ? `<div class="row" style="justify-content:center;min-height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700" role="status">✓ Déjà dans Mes aliments</div>`
+        : `<button class="btn block" data-act="findAdd" data-id="${x.id}" style="min-height:44px;border:2px solid var(--accent);color:var(--accent);font-weight:700">${icon("plus")}Ajouter à Mes aliments</button>`}${myFinds()[x.id] ? `<div class="small muted">Signalée depuis ce téléphone : vous pouvez la corriger.</div>` : ""}</article>`;
   };
   return `<section class="card info"><div class="small">Partagez les magasins et sites où vous trouvez des produits hypoprotéinés. <b>Anonyme, sans compte.</b> Les valeurs sont celles des étiquettes : chaque famille fait son calcul.</div>
     <button class="btn primary block" data-act="findNew">${icon("plus")}Signaler une trouvaille</button></section>
@@ -1725,6 +1726,9 @@ function openFindNew(edit){
       });
     });
 }
+/* trouvaille déjà ajoutée à Mes aliments (lien gardé, ou même nom pour les ajouts plus anciens) */
+const findName = x => x.product + (x.brand ? " (" + x.brand + ")" : "");
+const findInMine = (p, x) => p.custom.some(c => !c.hidden && (c.findId === x.id || foldN(c.n) === foldN(findName(x))));
 function openFindAdd(id){
   const x = (FINDS || []).find(f => f.id === id); if (!x) return;
   sheet("Ajouter à mes aliments", `
@@ -1748,13 +1752,14 @@ function openFindAdd(id){
       }).catch(() => { const el = b.querySelector("#fOff"); if (el) el.textContent = ""; });
     }
     b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", () => {
-      const p = P(), m = el.dataset.mode, ref = "c" + uid(), name = x.product + (x.brand ? " (" + x.brand + ")" : "");
+      const p = P(), m = el.dataset.mode, ref = "c" + uid(), name = findName(x);
       let c;
       if (m === "H") c = {ref, n:name, c:"H", w:null};
       else { const lait = m === "1", pr = x.prot; if (!lait && pr > 5 || lait && pr > 12){ toast("Protéines trop élevées pour ce calcul : vérifiez le type"); return; }
         const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr, ...(x.compo ? {compo:x.compo} : {})}; }
       if (x.kcal != null) c.kcal = x.kcal;
-      p.custom.push(c); save(); closeSheet(); toast("Ajouté à Mes aliments");
+      c.findId = x.id;
+      p.custom.push(c); save(); closeSheet(); render(); toast("Ajouté à Mes aliments");
     }));
   });
 }
