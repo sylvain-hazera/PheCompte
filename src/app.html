@@ -688,6 +688,24 @@ function sheet(title, body, onMount){
 function closeSheet(){ document.getElementById("sheetRoot").innerHTML = ""; if (typeof drivePending !== "undefined" && drivePending) setTimeout(driveSync, 300); }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 
+/* composition d'un produit : lait, céréales, pomme de terre (seule ou avec d'autres légumes).
+   Règle des disques PHETOUT : lait, céréales ou pommes de terre seules → 50 mg de Phé par g de protéines ; sinon 32 ou 38 mg. */
+const compoBox = (c = {}) => `<fieldset data-compobox style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;margin:0"><legend class="small" style="padding:0 4px;font-weight:600">Composition (d'après les ingrédients)</legend>
+  ${[["lait", "Contient du lait (lait, beurre, crème, fromage…)"], ["cereales", "Contient des céréales (blé, riz, semoule, farine…)"], ["pdt", "Contient de la pomme de terre"]].map(([k, l]) => `<label class="row" style="flex-wrap:nowrap;gap:8px;cursor:pointer"><input type="checkbox" data-compo="${k}" ${c && c[k] ? "checked" : ""} style="width:20px;height:20px;flex:none;accent-color:var(--accent)"><span class="small">${l}</span></label>`).join("")}
+  <label class="row" data-pdts ${c && c.pdt ? "" : "hidden"} style="flex-wrap:nowrap;gap:8px;margin-left:28px;cursor:pointer"><input type="checkbox" data-compo="pdt_seule" ${c && c.pdt_seule ? "checked" : ""} style="width:20px;height:20px;flex:none;accent-color:var(--accent)"><span class="small">Pommes de terre seules, sans autres légumes (purée, frites…)</span></label>
+  <div class="small" data-compo-out></div></fieldset>`;
+const readCompo = root => { const g = k => !!(root.querySelector(`[data-compo="${k}"]`) || {}).checked; return {lait:g("lait"), cereales:g("cereales"), pdt:g("pdt"), pdt_seule:g("pdt") && g("pdt_seule")}; };
+const compoLait = c => !!(c && (c.lait || c.cereales || (c.pdt && c.pdt_seule)));
+const compoTxt = c => { if (!c) return ""; const l = [c.lait && "lait", c.cereales && "céréales", c.pdt && (c.pdt_seule ? "pommes de terre seules" : "pomme de terre")].filter(Boolean); return l.length ? "Contient : " + l.join(", ") : "Sans lait, céréales ni pomme de terre"; };
+function bindCompo(root, onChange, showRule = true){
+  if (!root) return;
+  const upd = e => { root.querySelector("[data-pdts]").hidden = !root.querySelector('[data-compo="pdt"]').checked; const c = readCompo(root);
+    root.querySelector("[data-compo-out]").innerHTML = showRule ? (compoLait(c) ? "Calcul des parts : <b>avec lait ou céréales</b> (50 mg de Phé par g de protéines)" : "Calcul des parts : <b>sans lait ni céréales</b> (32 ou 38 mg de Phé par g de protéines)") : "";
+    onChange && onChange(c, e); };
+  root.querySelectorAll("[data-compo]").forEach(x => x.addEventListener("change", upd)); upd();
+  return upd;
+}
+const setCompo = (root, c) => { if (!root || !c) return; for (const k of ["lait", "cereales", "pdt", "pdt_seule"]){ const x = root.querySelector(`[data-compo="${k}"]`); if (x) x.checked = !!c[k]; } root.querySelector('[data-compo="pdt"]').dispatchEvent(new Event("change")); };
 function openAddFood(){
   const p = P();
   const cats = [["F","Fruits"],["L","Légumes"],["E","Emballés"],["H","Hypo"],["M","Mes aliments"]];
@@ -722,9 +740,10 @@ function openAddFood(){
         `;
       else body += `<p class="small muted" style="margin:0">Pour un produit du commerce sans aspartame, la part de Phé se calcule à partir des protéines indiquées sur l'étiquette (pour 100 g). Si l'équipe médicale vous a donné le nombre de parts d'une portion (par exemple un biberon de lait infantile), choisissez « Je connais le nombre de parts ».</p>
         <label class="f">Type de produit
-          <select id="eLait"><option value="1">Avec lait ou céréales (pommes de terre seules, légumes cuisinés…)</option><option value="0">Sans lait ni céréales (fruits, légumes, avec ou sans pommes de terre)</option><option value="pp">Je connais le nombre de parts (biberon, portion…)</option></select></label>
+          <select id="eLait"><option value="prot">Produit du commerce : protéines de l'étiquette</option><option value="pp">Je connais le nombre de parts (biberon, portion…)</option></select></label>
         <label class="f">Nom du produit<input type="text" id="eNom" placeholder="Ex. : purée de carottes, biberon de lait de croissance" maxlength="60"></label>
         <label class="f" id="eProtF">Protéines pour 100 g (g)<input type="text" id="eProt" inputmode="decimal" placeholder="Ex. : 0,8"></label>
+        <div id="eCompoW">${compoBox()}</div>
         <div class="row" id="ePpF" hidden style="flex-wrap:nowrap"><label class="f grow">Parts par portion<input type="text" id="ePp" inputmode="decimal" placeholder="Ex. : 3"></label><label class="f grow">Nom de la portion<input type="text" id="eUnit" maxlength="20" placeholder="biberon"></label></div>
         <label class="f"><span id="eKcalL">Calories pour 100 g (kcal, facultatif)</span><input type="text" id="eKcal" inputmode="decimal" placeholder="Indiquées sur l'étiquette"></label>
         <div id="ePrev" class="note num">Saisissez la quantité de protéines.</div>
@@ -769,8 +788,9 @@ function openAddFood(){
     if (s) s.addEventListener("input", () => { ui.search = s.value; const pos = s.selectionStart; draw(); const n = document.getElementById("foodSearch"); n.focus(); n.setSelectionRange(pos, pos); });
     const lait = document.getElementById("eLait");
     if (lait){
-      const upd = () => { const pp = lait.value === "pp"; document.getElementById("eProtF").hidden = pp; document.getElementById("ePpF").hidden = !pp; document.getElementById("eKcalL").textContent = pp ? "Calories par portion (kcal, facultatif)" : "Calories pour 100 g (kcal, facultatif)"; document.getElementById("ePrev").textContent = customCalc().msg; };
+      const upd = () => { const pp = lait.value === "pp"; document.getElementById("eProtF").hidden = pp; const cw = document.getElementById("eCompoW"); if (cw) cw.hidden = pp; document.getElementById("ePpF").hidden = !pp; document.getElementById("eKcalL").textContent = pp ? "Calories par portion (kcal, facultatif)" : "Calories pour 100 g (kcal, facultatif)"; document.getElementById("ePrev").textContent = customCalc().msg; };
       ["eProt","ePp","eUnit"].forEach(id => document.getElementById(id).addEventListener("input", upd)); lait.addEventListener("change", upd);
+      bindCompo(document.querySelector("#eCompoW [data-compobox]"), () => upd());
     }
     const hk = document.getElementById("hKcal");
     if (hk){ const upd = () => { document.getElementById("hPrev").textContent = hypoCalc().msg; }; hk.addEventListener("input", upd); upd(); }
@@ -792,24 +812,28 @@ function openEditCustom(ref){
     <label class="f">Nom<input type="text" id="cNom" maxlength="60" value="${esc(c.n)}"></label>
     <label class="f">${c.pp != null ? `Calories par ${esc(c.unit || "portion")} (kcal)` : "Calories pour 100 g (kcal)"}<input type="text" id="cKcal" inputmode="decimal" value="${c.kcal != null ? fmt(c.kcal) : ""}" placeholder="Facultatif"></label>
     ${c.c === "C" && c.prot != null && c.pp == null && c.aa == null ? `<label class="f">Type de produit<select id="cType">
-      <option value="0" ${!c.lait ? "selected" : ""}>Sans lait ni céréales (fruits, légumes, avec ou sans pommes de terre)</option>
-      <option value="1" ${c.lait ? "selected" : ""}>Avec lait ou céréales (ou pommes de terre seules)</option>
+      <option value="C">Produit du commerce : parts calculées selon la composition</option>
       <option value="H">Produit hypoprotéiné (aucune part)</option></select></label>
-      <label class="f">Protéines pour 100 g (g)<input type="text" id="cProt" inputmode="decimal" value="${fmt(c.prot)}"></label>
+      <label class="f" id="cProtL">Protéines pour 100 g (g)<input type="text" id="cProt" inputmode="decimal" value="${fmt(c.prot)}"></label>
+      <div id="cCompoW">${compoBox(c.compo || {})}${c.compo ? "" : `<div class="small muted" style="margin-top:4px">Composition non renseignée : le calcul actuel (${c.lait ? "avec" : "sans"} lait ni céréales) est gardé tant que vous ne cochez rien.</div>`}</div>
       <div class="note small num" id="cPrev"></div>
       <p class="small muted" style="margin:0">Corriger le type ou les protéines recalcule aussi les repas déjà saisis avec ce produit. Si la recette du produit a changé, créez plutôt un nouveau produit.</p>`
-      : `<p class="small muted" style="margin:0">${esc(ruleTxt(c))}. Les parts ne se modifient pas ici, pour ne pas fausser l'historique : si la recette du produit change, créez un nouveau produit.</p>`}
+      : c.pp != null ? `<label class="f">Parts par ${esc(c.unit || "portion")}<input type="text" id="cPp" inputmode="decimal" value="${fmt(c.pp)}"></label>
+      <p class="small muted" style="margin:0">Modifier les parts recalcule aussi les repas déjà saisis. Si la portion a changé (nouveau lait, nouvelle recette), créez plutôt un nouveau produit.</p>`
+      : `<p class="small muted" style="margin:0">${esc(ruleTxt(c))}.</p>`}
     <div id="cErr" class="err" role="alert"></div>
     <button class="btn primary block" id="cSave">Enregistrer</button>`, b => {
-      const ty = b.querySelector("#cType"), pi = b.querySelector("#cProt");
-      const calcW = () => { const t = ty.value, pr = parseNum(pi.value); if (t === "H") return {ok:true, h:true}; const lait = t === "1";
+      const ty = b.querySelector("#cType"), pi = b.querySelector("#cProt"), cbox = b.querySelector("#cCompoW [data-compobox]"); let touched = !!c.compo;
+      const calcW = () => { const t = ty.value, pr = parseNum(pi.value); if (t === "H") return {ok:true, h:true}; const compo = touched ? readCompo(cbox) : null, lait = compo ? compoLait(compo) : !!c.lait;
         if (isNaN(pr) || pr < 0 || pr > (lait ? 12 : 5)) return {ok:false, msg:`Les protéines doivent être entre 0 et ${lait ? 12 : 5} g pour ce type.`};
-        return {ok:true, lait, pr, w: pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null}; };
-      const prev = () => { const r = calcW(); b.querySelector("#cPrev").textContent = !r.ok ? r.msg : r.h ? "Produit hypoprotéiné : aucune part comptée." : r.w ? `1 part = ${fmt(r.w)} g de ce produit (avant : ${c.w ? fmt(c.w) + " g" : "aucune part"})` : "Sans protéines : aucune part."; };
-      if (ty){ ty.addEventListener("change", prev); pi.addEventListener("input", prev); prev(); }
+        return {ok:true, lait, pr, compo, w: pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null}; };
+      const prev = () => { const r = calcW(); b.querySelector("#cPrev").textContent = !r.ok ? r.msg : r.h ? "Produit hypoprotéiné : aucune part comptée." : (r.w ? `${r.lait ? "Avec" : "Sans"} lait ni céréales : 1 part = ${fmt(r.w)} g de ce produit (avant : ${c.w ? fmt(c.w) + " g" : "aucune part"})` : "Sans protéines : aucune part.").replace("Avec lait ni céréales", "Avec lait ou céréales"); };
+      if (ty){ ty.addEventListener("change", () => { const h = ty.value === "H"; b.querySelector("#cProtL").hidden = h; b.querySelector("#cCompoW").hidden = h; prev(); }); pi.addEventListener("input", prev);
+        bindCompo(cbox, (cc, e) => { if (e) touched = true; if (b.querySelector("#cPrev")) prev(); }, false); prev(); }
       b.querySelector("#cSave").addEventListener("click", () => {
         if (ty){ const r = calcW(); if (!r.ok){ b.querySelector("#cErr").textContent = r.msg; return; }
-          if (r.h){ c.c = "H"; c.w = null; delete c.lait; delete c.prot; } else { c.lait = r.lait; c.prot = r.pr; c.w = r.w; } }
+          if (r.h){ c.c = "H"; c.w = null; delete c.lait; delete c.prot; delete c.compo; } else { c.lait = r.lait; c.prot = r.pr; c.w = r.w; if (r.compo) c.compo = r.compo; } }
+        const ppi = b.querySelector("#cPp"); if (ppi){ const v = parseNum(ppi.value); if (isNaN(v) || v < 0 || v > 50){ b.querySelector("#cErr").textContent = "Le nombre de parts doit être compris entre 0 et 50."; return; } c.pp = Math.round(v * 100) / 100; }
         const n = b.querySelector("#cNom").value.trim(), k = optNum("cKcal", c.pp != null ? 5000 : 900);
         if (n.length < 2){ b.querySelector("#cErr").textContent = "Indiquez un nom."; return; }
         if (k.err){ b.querySelector("#cErr").textContent = "Les calories doivent être un nombre positif."; return; }
@@ -834,7 +858,7 @@ function customCalc(){
     const w = v > 0 ? Math.round(100 * rg().mg * 100 / v) / 100 : null;
     return {ok:true, w, aa:v, msg: w ? `1 part de lysine = ${fmt(w)} g de ce produit` : "Sans lysine : ce produit ne compte pas de part."};
   }
-  const lait = type === "1";
+  const cb = document.querySelector("#eCompoW [data-compobox]"), compo = type === "prot" && cb ? readCompo(cb) : null, lait = compo ? compoLait(compo) : type === "1";
   const prot = parseNum(document.getElementById("eProt").value);
   const max = lait ? 12 : 5;
   if (isNaN(prot)) return {ok:false, msg:"Saisissez la quantité de protéines.", lait};
@@ -842,7 +866,7 @@ function customCalc(){
   let w = null;
   if (prot > 0) w = lait ? 200 / (5 * prot) : (prot < 0.8 ? 200 / (3.2 * prot) : 200 / (3.8 * prot));
   w = w && Math.round(100 * w) / 100;
-  return {ok:true, w, lait, prot, msg: w ? `1 part de Phé = ${fmt(w)} g de ce produit` : "Sans protéines : ce produit ne compte pas de part."};
+  return {ok:true, w, lait, prot, compo, msg: w ? `1 part de Phé = ${fmt(w)} g de ce produit` : "Sans protéines : ce produit ne compte pas de part."};
 }
 
 function openWeight(ref, idx){
@@ -1579,6 +1603,7 @@ function viewTrouvailles(p){
       <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="grow"><b>${esc(x.product)}</b><div class="small muted">${[x.brand, x.type].filter(Boolean).map(esc).join(" · ")}</div></div>${old ? `<span class="status st-lo">Peut-être plus disponible</span>` : ""}</div>
       <div class="small">${x.ou === "web" ? `Sur le web : <a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">${esc(x.store || x.url)}</a>` : `En magasin : <b>${esc(x.store)}</b>, ${esc(x.city)}${x.cp ? " (" + esc(x.cp) + ")" : ""}`}</div>
       <div class="small num">${fmt(x.prot)} g de protéines${x.kcal != null ? ` · ${fmt(x.kcal, 0)} kcal` : ""} pour 100 g${x.weight_g ? ` · paquet de ${fmt(x.weight_g, 0)} g` : ""}${x.price != null ? ` · ${Number(x.price).toLocaleString("fr-FR", {minimumFractionDigits:2, maximumFractionDigits:2})} €` : ""}</div>
+      ${x.compo ? `<div class="small">${esc(compoTxt(x.compo))}</div>` : ""}
       ${x.note ? `<div class="small muted">« ${esc(x.note)} »</div>` : ""}
       <div class="small muted">Vu le ${frDate(x.last_seen.slice(0, 10))} · confirmé ${x.seen} fois${x.gone ? ` · plus disponible signalé ${x.gone} fois` : ""}</div>
       <div class="row" style="gap:6px">
@@ -1625,6 +1650,7 @@ function openFindNew(edit){
     <div class="row" style="flex-wrap:nowrap"><label class="f grow">Marque<input type="text" id="nBrand" maxlength="60"></label><label class="f grow">Type<select id="nType"><option value="">— Choisir —</option>${FIND_TYPES.map(t => `<option>${t}</option>`).join("")}</select></label></div>
     <div class="row" style="flex-wrap:nowrap"><label class="f grow">Protéines /100 g<input type="text" id="nProt" inputmode="decimal" placeholder="Ex. : 0,4"></label><label class="f grow">kcal /100 g<input type="text" id="nKcal" inputmode="decimal"></label><label class="f grow">Paquet (g)<input type="text" id="nWeight" inputmode="decimal"></label></div>
     <div class="f"><span>Où l'avez-vous trouvé ?</span><div class="seg" role="group"><button type="button" data-ou="magasin" aria-pressed="${ou === "magasin"}">En magasin</button><button type="button" data-ou="web" aria-pressed="${ou === "web"}">Sur le web</button></div></div>
+    ${compoBox(edit && edit.compo || {})}
     <label class="row" id="nChkL" hidden style="flex-wrap:nowrap;gap:10px;cursor:pointer;background:color-mix(in srgb,var(--mid) 14%,transparent);border-radius:12px;padding:10px" for="nChk"><input type="checkbox" id="nChk" style="width:22px;height:22px;flex:none;accent-color:var(--accent)"><span class="small"><b>J'ai vérifié les protéines et les calories sur l'étiquette.</b> Les valeurs d'Open Food Facts sont saisies par des bénévoles et peuvent être fausses ou anciennes.</span></label>
     <div id="nMag" ${ou === "magasin" ? "" : "hidden"} style="display:grid;gap:10px"><label class="f">Magasin<input type="text" id="nStore" maxlength="60" placeholder="Ex. : Biocoop, pharmacie du Centre"></label>
       <div class="row" style="flex-wrap:nowrap"><label class="f grow">Ville<input type="text" id="nCity" maxlength="60"></label><label class="f" style="width:120px">Code postal<input type="text" id="nCp" inputmode="numeric" maxlength="5"></label></div></div>
@@ -1636,6 +1662,7 @@ function openFindNew(edit){
       const $ = id => b.querySelector("#" + id), set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(v) : v; };
       if (edit){ set("nEan", edit.ean); set("nProd", edit.product); set("nBrand", edit.brand); if (edit.type) $("nType").value = edit.type; set("nProt", edit.prot); set("nKcal", edit.kcal); set("nWeight", edit.weight_g);
         set("nStore", edit.store); set("nCity", edit.city); set("nCp", edit.cp); set("nUrl", edit.url); set("nPrice", edit.price); set("nNote", edit.note); $("nTs").remove(); }
+      const nBox = b.querySelector("[data-compobox]"); bindCompo(nBox);
       b.querySelectorAll("[data-ou]").forEach(x => x.addEventListener("click", () => { ou = x.dataset.ou; b.querySelectorAll("[data-ou]").forEach(y => y.setAttribute("aria-pressed", y.dataset.ou === ou)); $("nMag").hidden = ou !== "magasin"; $("nWeb").hidden = ou !== "web"; }));
       $("nCata").addEventListener("change", () => { const f = FOOD.get($("nCata").value); if (!f) return; set("nProd", f.n); set("nBrand", f.marque); set("nProt", f.prot); set("nKcal", f.kcal); $("nType").value = CAT_TO_TYPE[f.cat] || "Autre"; });
       const off = async () => {
@@ -1650,7 +1677,7 @@ function openFindNew(edit){
           set("nProt", nu.proteins_100g); set("nKcal", nu["energy-kcal_100g"]);
           const qm = String(pr.quantity || "").match(/([\d.,]+)\s*(g|kg)\b/i); if (qm) set("nWeight", parseNum(qm[1]) * (qm[2].toLowerCase() === "kg" ? 1000 : 1));
           msg.innerHTML = `<span style="color:var(--high);font-weight:600">Trouvé sur Open Food Facts : comparez les protéines et les calories avec l'étiquette, elles peuvent être fausses.</span>`;
-          msg.innerHTML += `<div style="margin-top:6px">${offAdvice(offFlags(pr))}</div>`;
+          const ofl = offFlags(pr); msg.innerHTML += `<div style="margin-top:6px">${offAdvice(ofl)}</div>`; setCompo(nBox, {lait:ofl.lait, cereales:ofl.cereales, pdt:ofl.pdt});
           fromOff = true; $("nChkL").hidden = false; $("nChk").checked = false; ["nProt", "nKcal"].forEach(id => { $(id).style.outline = "2px solid var(--mid)"; $(id).addEventListener("input", () => { $(id).style.outline = ""; }, {once:true}); });
         } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : remplissez les champs depuis l'étiquette."; }
       };
@@ -1676,7 +1703,7 @@ function openFindNew(edit){
       $("nSend").addEventListener("click", async () => {
         const btn = $("nSend"), err = $("nErr");
         const item = {ean:$("nEan").value.replace(/\D/g, ""), product:$("nProd").value, brand:$("nBrand").value, type:$("nType").value, prot:parseNum($("nProt").value), kcal:parseNum($("nKcal").value), weight_g:parseNum($("nWeight").value),
-          ou, store:$("nStore").value, city:$("nCity").value, cp:$("nCp").value.trim(), url:$("nUrl").value.trim(), price:parseNum($("nPrice").value), note:$("nNote").value};
+          ou, compo:readCompo(nBox), store:$("nStore").value, city:$("nCity").value, cp:$("nCp").value.trim(), url:$("nUrl").value.trim(), price:parseNum($("nPrice").value), note:$("nNote").value};
         ["prot","kcal","weight_g","price"].forEach(k => { if (isNaN(item[k])) item[k] = null; });
         const miss = [];
         if (item.product.trim().length < 2) miss.push("le produit"); if (!item.type) miss.push("le type de produit"); if (item.prot == null) miss.push("les protéines pour 100 g");
@@ -1709,13 +1736,15 @@ function openFindAdd(id){
       <button class="item" data-mode="1"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce avec lait ou céréales</span><br><span class="s">Parts calculées à partir des protéines (50 mg de Phé par g)</span></span></button>
       <button class="item" data-mode="0"><span class="cat C">Emb</span><span class="grow"><span class="t">Produit du commerce sans lait ni céréales</span><br><span class="s">Parts calculées à partir des protéines (32 ou 38 mg de Phé par g)</span></span></button>
     </div>`, b => {
-    if (x.ean && navigator.onLine){
+    const mark = rec => { const bt = b.querySelector(`[data-mode="${rec}"]`); if (bt){ bt.style.outline = "2px solid var(--accent)"; bt.querySelector(".t").insertAdjacentHTML("beforeend", " · conseillé"); } };
+    if (x.compo){ b.querySelector("#fOff").innerHTML = `<div class="note">${esc(compoTxt(x.compo))} (déclaré par la famille qui l'a signalé). Vérifiez sur l'étiquette.</div>`; mark(compoLait(x.compo) ? "1" : "0"); }
+    else if (x.ean && navigator.onLine){
       b.querySelector("#fOff").textContent = "Recherche des ingrédients sur Open Food Facts…";
       fetch(`https://world.openfoodfacts.org/api/v2/product/${x.ean}.json?fields=ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`).then(r => r.json()).then(d => {
         const el = b.querySelector("#fOff"); if (!el) return;
         if (d.status !== 1 || !d.product){ el.textContent = ""; return; }
         const f = offFlags(d.product); el.innerHTML = `<div class="note">${offAdvice(f)}</div>`;
-        const rec = f.lait || f.cereales ? "1" : f.pdt ? null : "0"; if (rec){ const bt = b.querySelector(`[data-mode="${rec}"]`); if (bt){ bt.style.outline = "2px solid var(--accent)"; bt.querySelector(".t").insertAdjacentHTML("beforeend", " · conseillé"); } }
+        const rec = f.lait || f.cereales ? "1" : f.pdt ? null : "0"; if (rec) mark(rec);
       }).catch(() => { const el = b.querySelector("#fOff"); if (el) el.textContent = ""; });
     }
     b.querySelectorAll("[data-mode]").forEach(el => el.addEventListener("click", () => {
@@ -1723,7 +1752,7 @@ function openFindAdd(id){
       let c;
       if (m === "H") c = {ref, n:name, c:"H", w:null};
       else { const lait = m === "1", pr = x.prot; if (!lait && pr > 5 || lait && pr > 12){ toast("Protéines trop élevées pour ce calcul : vérifiez le type"); return; }
-        const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr}; }
+        const w = pr > 0 ? Math.round(100 * (lait ? 200 / (5 * pr) : pr < 0.8 ? 200 / (3.2 * pr) : 200 / (3.8 * pr))) / 100 : null; c = {ref, n:name, w, c:"C", lait, prot:pr, ...(x.compo ? {compo:x.compo} : {})}; }
       if (x.kcal != null) c.kcal = x.kcal;
       p.custom.push(c); save(); closeSheet(); toast("Ajouté à Mes aliments");
     }));
@@ -2176,7 +2205,7 @@ document.addEventListener("click", e => {
       const kc = optNum("eKcal", r.pp != null ? 5000 : 900);
       if (kc.err){ err.textContent = "Les calories doivent être un nombre positif."; break; }
       const ref = "c" + uid();
-      const c = r.pp != null ? {ref, n:nom, pp:r.pp, unit:r.unit, c:"C"} : r.aa != null ? {ref, n:nom, w:r.w, c:"C", aa:r.aa} : {ref, n:nom, w:r.w, c:"C", lait:r.lait, prot:r.prot};
+      const c = r.pp != null ? {ref, n:nom, pp:r.pp, unit:r.unit, c:"C"} : r.aa != null ? {ref, n:nom, w:r.w, c:"C", aa:r.aa} : {ref, n:nom, w:r.w, c:"C", lait:r.lait, prot:r.prot, ...(r.compo ? {compo:r.compo} : {})};
       if (kc.v != null) c.kcal = kc.v;
       p.custom.push(c); save(); openWeight(ref); break;
     }

@@ -44,3 +44,5 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 
 -- empreinte du jeton qui permet à l'appareil auteur de modifier sa trouvaille
 CREATE TABLE IF NOT EXISTS edits (find_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL);
+-- composition déclarée par la famille (aide au choix du calcul des parts)
+CREATE TABLE IF NOT EXISTS compo (find_id TEXT PRIMARY KEY, lait INTEGER NOT NULL DEFAULT 0, cereales INTEGER NOT NULL DEFAULT 0, pdt INTEGER NOT NULL DEFAULT 0, pdt_seule INTEGER NOT NULL DEFAULT 0);

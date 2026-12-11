@@ -54,6 +54,13 @@ const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", 
 const editToken = () => [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join("");
 const updateFind = (env, id, o) => env.DB.prepare("UPDATE trouvailles SET product = ?, brand = ?, type = ?, ean = ?, weight_g = ?, prot = ?, kcal = ?, ou = ?, store = ?, city = ?, cp = ?, url = ?, price = ?, note = ? WHERE id = ?")
   .bind(o.product, o.brand, o.type, o.ean, o.weight_g, o.prot, o.kcal, o.ou, o.store, o.city, o.cp, o.url, o.price, o.note, id).run();
+/* composition déclarée : lait, céréales, pomme de terre (seule ou avec d'autres légumes) — table compo */
+const COMPO = ["lait", "cereales", "pdt", "pdt_seule"];
+const compoOf = x => { const c = x && typeof x.compo === "object" && x.compo ? x.compo : null; return c ? Object.fromEntries(COMPO.map(k => [k, c[k] ? 1 : 0])) : null; };
+const saveCompo = (env, id, c) => c ? env.DB.prepare("INSERT INTO compo (find_id, lait, cereales, pdt, pdt_seule) VALUES (?,?,?,?,?) ON CONFLICT(find_id) DO UPDATE SET lait = excluded.lait, cereales = excluded.cereales, pdt = excluded.pdt, pdt_seule = excluded.pdt_seule")
+  .bind(id, c.lait, c.cereales, c.pdt, c.pdt && c.pdt_seule ? 1 : 0).run() : null;
+const withCompo = rows => rows.map(({c_lait, c_cereales, c_pdt, c_pdt_seule, ...r}) => ({...r, compo: c_lait == null ? null : {lait:!!c_lait, cereales:!!c_cereales, pdt:!!c_pdt, pdt_seule:!!c_pdt_seule}}));
+const COMPO_JOIN = "LEFT JOIN compo c ON c.find_id = t.id", COMPO_COLS = "c.lait AS c_lait, c.cereales AS c_cereales, c.pdt AS c_pdt, c.pdt_seule AS c_pdt_seule";
 const PUBLIC_COLS = "id, created, product, brand, type, ean, weight_g, prot, kcal, ou, store, city, cp, url, price, note, seen, gone, last_seen";
 
 /* recette : validation et recalcul de la Phé (même méthode que l'application et scripts/recettes.py) */
@@ -137,8 +144,8 @@ export default {
       if (path === "/" || path === "/sante") return json({ok: true, service: "phecompte-api"}, 200, h);
 
       if (path === "/trouvailles" && req.method === "GET"){
-        const r = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM trouvailles WHERE hidden = 0 ORDER BY last_seen DESC LIMIT 1000`).all();
-        return json({ok: true, trouvailles: r.results}, 200, {...h, "Cache-Control": "public, max-age=60"});
+        const r = await env.DB.prepare(`SELECT ${PUBLIC_COLS.split(", ").map(c => "t." + c).join(", ")}, ${COMPO_COLS} FROM trouvailles t ${COMPO_JOIN} WHERE t.hidden = 0 ORDER BY t.last_seen DESC LIMIT 1000`).all();
+        return json({ok: true, trouvailles: withCompo(r.results)}, 200, {...h, "Cache-Control": "public, max-age=60"});
       }
       if (path === "/trouvailles" && req.method === "POST"){
         const d = await req.json().catch(() => null); if (!d || typeof d.item !== "object") return fail("Requête invalide.", 400, h);
@@ -149,6 +156,7 @@ export default {
         await env.DB.prepare(`INSERT INTO trouvailles (id, created, product, brand, type, ean, weight_g, prot, kcal, ou, store, city, cp, url, price, note, seen, gone, last_seen, hidden, ip_hash)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,0,?)`).bind(id, now, o.product, o.brand, o.type, o.ean, o.weight_g, o.prot, o.kcal, o.ou, o.store, o.city, o.cp, o.url, o.price, o.note, now, ih).run();
         await env.DB.prepare("INSERT OR IGNORE INTO avis (find_id, ip_hash, day, kind) VALUES (?,?,?,'vu')").bind(id, ih, today()).run();
+        await saveCompo(env, id, compoOf(d.item));
         const edit = editToken(); await env.DB.prepare("INSERT INTO edits (find_id, token_hash) VALUES (?, ?)").bind(id, await sha(edit)).run();
         return json({ok: true, id, edit}, 201, h);
       }
@@ -158,7 +166,7 @@ export default {
         const row = await env.DB.prepare("SELECT token_hash FROM edits WHERE find_id = ?").bind(m[1]).first();
         if (!row || row.token_hash !== await sha(d.edit)) return fail("Seul l'appareil qui a signalé cette trouvaille peut la modifier.", 403, h);
         const {o, e} = checkFind(d.item); if (e.length) return fail("À compléter : " + e.join(", ") + ".", 422, h);
-        await updateFind(env, m[1], o);
+        await updateFind(env, m[1], o); await saveCompo(env, m[1], compoOf(d.item));
         return json({ok: true}, 200, h);
       }
       m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/avis$/);
@@ -193,7 +201,8 @@ export default {
       if (path.startsWith("/admin/")){
         if (!env.ADMIN_TOKEN || req.headers.get("Authorization") !== "Bearer " + env.ADMIN_TOKEN) return fail("Accès refusé.", 401);
         if (path === "/admin/trouvailles" && req.method === "GET"){
-          const r = await env.DB.prepare(`SELECT ${PUBLIC_COLS}, hidden FROM trouvailles ORDER BY created DESC LIMIT 2000`).all();
+          const r = await env.DB.prepare(`SELECT ${PUBLIC_COLS.split(", ").map(c => "t." + c).join(", ")}, t.hidden, ${COMPO_COLS} FROM trouvailles t ${COMPO_JOIN} ORDER BY t.created DESC LIMIT 2000`).all();
+          r.results = withCompo(r.results);
           return json({ok: true, trouvailles: r.results});
         }
         if (path === "/admin/recettes" && req.method === "GET"){
@@ -212,11 +221,11 @@ export default {
         m = path.match(/^\/admin\/trouvailles\/([a-f0-9]{12})$/);
         if (m && req.method === "POST"){
           const d = await req.json().catch(() => ({}));
-          if (d.action === "supprimer"){ await env.DB.prepare("DELETE FROM trouvailles WHERE id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM avis WHERE find_id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM edits WHERE find_id = ?").bind(m[1]).run(); }
+          if (d.action === "supprimer"){ await env.DB.prepare("DELETE FROM trouvailles WHERE id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM avis WHERE find_id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM edits WHERE find_id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM compo WHERE find_id = ?").bind(m[1]).run(); }
           else if (d.action === "modifier"){
             const cur = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM trouvailles WHERE id = ?`).bind(m[1]).first(); if (!cur) return fail("Trouvaille introuvable.", 404);
             const {o, e} = checkFind({...cur, ...(d.item || {})}); if (e.length) return fail("À compléter : " + e.join(", ") + ".", 422);
-            await updateFind(env, m[1], o);
+            await updateFind(env, m[1], o); await saveCompo(env, m[1], compoOf(d.item));
           }
           else await env.DB.prepare("UPDATE trouvailles SET hidden = ? WHERE id = ?").bind(d.action === "masquer" ? 1 : 0, m[1]).run();
           return json({ok: true});
