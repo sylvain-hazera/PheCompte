@@ -41,3 +41,6 @@ CREATE TABLE IF NOT EXISTS recettes (
 CREATE INDEX IF NOT EXISTS recettes_statut ON recettes (statut, created);
 -- réglages internes (ex. date du dernier récapitulatif envoyé)
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+
+-- empreinte du jeton qui permet à l'appareil auteur de modifier sa trouvaille
+CREATE TABLE IF NOT EXISTS edits (find_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL);

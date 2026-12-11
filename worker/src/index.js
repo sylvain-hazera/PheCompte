@@ -49,6 +49,11 @@ function checkFind(x){
   else { const u = String(x.url || "").trim(); if (/^https?:\/\/[^\s<>"]{4,300}$/i.test(u)) o.url = u; else e.push("lien du site (https://…)"); o.store = o.store || (o.url ? new URL(o.url).hostname.replace(/^www\./, "") : ""); }
   return {o, e};
 }
+/* jeton de modification remis à l'appareil qui a signalé la trouvaille (seule son empreinte est gardée) */
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))))].map(b => b.toString(16).padStart(2, "0")).join("");
+const editToken = () => [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join("");
+const updateFind = (env, id, o) => env.DB.prepare("UPDATE trouvailles SET product = ?, brand = ?, type = ?, ean = ?, weight_g = ?, prot = ?, kcal = ?, ou = ?, store = ?, city = ?, cp = ?, url = ?, price = ?, note = ? WHERE id = ?")
+  .bind(o.product, o.brand, o.type, o.ean, o.weight_g, o.prot, o.kcal, o.ou, o.store, o.city, o.cp, o.url, o.price, o.note, id).run();
 const PUBLIC_COLS = "id, created, product, brand, type, ean, weight_g, prot, kcal, ou, store, city, cp, url, price, note, seen, gone, last_seen";
 
 /* recette : validation et recalcul de la Phé (même méthode que l'application et scripts/recettes.py) */
@@ -144,9 +149,19 @@ export default {
         await env.DB.prepare(`INSERT INTO trouvailles (id, created, product, brand, type, ean, weight_g, prot, kcal, ou, store, city, cp, url, price, note, seen, gone, last_seen, hidden, ip_hash)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,0,?)`).bind(id, now, o.product, o.brand, o.type, o.ean, o.weight_g, o.prot, o.kcal, o.ou, o.store, o.city, o.cp, o.url, o.price, o.note, now, ih).run();
         await env.DB.prepare("INSERT OR IGNORE INTO avis (find_id, ip_hash, day, kind) VALUES (?,?,?,'vu')").bind(id, ih, today()).run();
-        return json({ok: true, id}, 201, h);
+        const edit = editToken(); await env.DB.prepare("INSERT INTO edits (find_id, token_hash) VALUES (?, ?)").bind(id, await sha(edit)).run();
+        return json({ok: true, id, edit}, 201, h);
       }
-      let m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/avis$/);
+      let m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/modifier$/);
+      if (m && req.method === "POST"){
+        const d = await req.json().catch(() => null); if (!d || typeof d.item !== "object" || typeof d.edit !== "string") return fail("Requête invalide.", 400, h);
+        const row = await env.DB.prepare("SELECT token_hash FROM edits WHERE find_id = ?").bind(m[1]).first();
+        if (!row || row.token_hash !== await sha(d.edit)) return fail("Seul l'appareil qui a signalé cette trouvaille peut la modifier.", 403, h);
+        const {o, e} = checkFind(d.item); if (e.length) return fail("À compléter : " + e.join(", ") + ".", 422, h);
+        await updateFind(env, m[1], o);
+        return json({ok: true}, 200, h);
+      }
+      m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/avis$/);
       if (m && req.method === "POST"){
         const d = await req.json().catch(() => ({})), kind = d.kind === "absent" ? "absent" : "vu", ih = await ipHash(req, env);
         const ex = await env.DB.prepare("SELECT id FROM trouvailles WHERE id = ? AND hidden = 0").bind(m[1]).first(); if (!ex) return fail("Trouvaille introuvable.", 404, h);
@@ -197,7 +212,12 @@ export default {
         m = path.match(/^\/admin\/trouvailles\/([a-f0-9]{12})$/);
         if (m && req.method === "POST"){
           const d = await req.json().catch(() => ({}));
-          if (d.action === "supprimer"){ await env.DB.prepare("DELETE FROM trouvailles WHERE id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM avis WHERE find_id = ?").bind(m[1]).run(); }
+          if (d.action === "supprimer"){ await env.DB.prepare("DELETE FROM trouvailles WHERE id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM avis WHERE find_id = ?").bind(m[1]).run(); await env.DB.prepare("DELETE FROM edits WHERE find_id = ?").bind(m[1]).run(); }
+          else if (d.action === "modifier"){
+            const cur = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM trouvailles WHERE id = ?`).bind(m[1]).first(); if (!cur) return fail("Trouvaille introuvable.", 404);
+            const {o, e} = checkFind({...cur, ...(d.item || {})}); if (e.length) return fail("À compléter : " + e.join(", ") + ".", 422);
+            await updateFind(env, m[1], o);
+          }
           else await env.DB.prepare("UPDATE trouvailles SET hidden = ? WHERE id = ?").bind(d.action === "masquer" ? 1 : 0, m[1]).run();
           return json({ok: true});
         }
@@ -222,7 +242,7 @@ let T="",V="recettes";const o=document.getElementById("o");const esc=s=>String(s
 const H=()=>({Authorization:"Bearer "+T,"Content-Type":"application/json"});
 async function load(){const r=await fetch("/admin/"+V,{headers:H()});if(!r.ok){o.textContent="Mot de passe incorrect.";return;}document.getElementById("tabs").hidden=false;const d=await r.json();
 if(V==="trouvailles"){if(!d.trouvailles.length){o.innerHTML="<p>Aucune trouvaille pour l'instant.</p>";return;}
-o.innerHTML="<table><tr><th>Produit</th><th>Où</th><th>Valeurs</th><th>Avis</th><th></th></tr>"+d.trouvailles.map(x=>"<tr class='"+(x.hidden?"h":"")+"'><td><b>"+esc(x.product)+"</b><br><span class=m>"+esc(x.brand)+" · "+esc(x.type)+"<br>"+esc(x.created.slice(0,10))+"</span></td><td>"+esc(x.ou==="web"?x.url:x.store+", "+x.city)+"</td><td>"+esc(x.prot)+" g prot. · "+esc(x.kcal??"?")+" kcal /100 g</td><td>vu "+x.seen+" · absent "+x.gone+"</td><td><button data-k='trouvailles' data-a='"+(x.hidden?"afficher":"masquer")+"' data-i='"+x.id+"'>"+(x.hidden?"Réafficher":"Masquer")+"</button> <button data-k='trouvailles' data-a='supprimer' data-i='"+x.id+"'>Supprimer</button></td></tr>").join("")+"</table>";return;}
+o.innerHTML="<table><tr><th>Produit</th><th>Où</th><th>Valeurs</th><th>Avis</th><th></th></tr>"+d.trouvailles.map(x=>"<tr class='"+(x.hidden?"h":"")+"'><td><b>"+esc(x.product)+"</b><br><span class=m>"+esc(x.brand)+" · "+esc(x.type)+"<br>"+esc(x.created.slice(0,10))+"</span></td><td>"+esc(x.ou==="web"?x.url:x.store+", "+x.city)+"</td><td>"+esc(x.prot)+" g prot. · "+esc(x.kcal??"?")+" kcal /100 g</td><td>vu "+x.seen+" · absent "+x.gone+"</td><td><button data-k='trouvailles' data-a='"+(x.hidden?"afficher":"masquer")+"' data-i='"+x.id+"'>"+(x.hidden?"Réafficher":"Masquer")+"</button> <button data-k='trouvailles' data-a='corriger' data-i='"+x.id+"' data-p='"+esc(x.prot)+"' data-c='"+esc(x.kcal??"")+"' data-n='"+esc(x.product)+"'>Corriger</button> <button data-k='trouvailles' data-a='supprimer' data-i='"+x.id+"'>Supprimer</button></td></tr>").join("")+"</table>";return;}
 if(!d.recettes.length){o.innerHTML="<p>Aucune recette proposée pour l'instant.</p>";return;}
 const L={attente:"En attente",validee:"Validée",refusee:"Refusée"};
 o.innerHTML=d.recettes.map(x=>"<div class='r "+x.statutRecette+"'><span class=b>"+L[x.statutRecette]+"</span> <b>"+esc(x.n)+"</b> <span class=m>"+esc(x.t)+" · "+esc(x.lv)+" · "+esc(x.min)+" min"+(x.p?" · "+esc(x.p)+" pers.":"")+" · envoyée le "+esc(x.created.slice(0,10))+(x.auteur?" par "+esc(x.auteur):"")+"</span>"+
@@ -231,5 +251,7 @@ o.innerHTML=d.recettes.map(x=>"<div class='r "+x.statutRecette+"'><span class=b>
 document.getElementById("f").onsubmit=e=>{e.preventDefault();T=document.getElementById("t").value;load();};
 document.getElementById("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="dg"){document.getElementById("dgm").textContent="Envoi…";fetch("/admin/recapitulatif",{method:"POST",headers:H()}).then(r=>r.json()).then(d=>{document.getElementById("dgm").textContent=d.envoye?"Récapitulatif envoyé à "+d.destinataires+" destinataire(s).":"Non envoyé : "+d.raison;});return;}V=b.dataset.v;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));load();};
 o.onclick=async e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.a==="supprimer"&&!b.dataset.ok){b.dataset.ok=1;b.textContent="Confirmer";return;}
+if(b.dataset.a==="corriger"){const n=prompt("Nom du produit",b.dataset.n);if(n===null)return;const p=prompt("Protéines pour 100 g",b.dataset.p);if(p===null)return;const c=prompt("kcal pour 100 g (vide si inconnu)",b.dataset.c);if(c===null)return;
+const num=v=>v.trim()===""?null:Number(v.replace(",","."));const r=await fetch("/admin/trouvailles/"+b.dataset.i,{method:"POST",headers:H(),body:JSON.stringify({action:"modifier",item:{product:n,prot:num(p),kcal:num(c)}})});if(!r.ok){alert((await r.json().catch(()=>({}))).error||"Correction refusée");}load();return;}
 await fetch("/admin/"+b.dataset.k+"/"+b.dataset.i,{method:"POST",headers:H(),body:JSON.stringify({action:b.dataset.a})});load();};
 </script></body></html>`;

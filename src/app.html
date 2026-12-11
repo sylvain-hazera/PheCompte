@@ -1569,8 +1569,9 @@ function viewTrouvailles(p){
       <div class="row" style="gap:6px">
         <button class="btn" data-act="findVote" data-id="${x.id}" data-k="vu" ${v[x.id] ? "disabled" : ""} style="min-height:38px;padding:6px 10px">Je l'ai vu aussi</button>
         <button class="btn" data-act="findVote" data-id="${x.id}" data-k="absent" ${v[x.id] ? "disabled" : ""} style="min-height:38px;padding:6px 10px">Plus disponible</button>
-        <button class="btn ghost" data-act="findAdd" data-id="${x.id}" style="min-height:38px">${icon("plus")}Mes aliments</button>
-      </div></article>`;
+        ${myFinds()[x.id] ? `<button class="btn" data-act="findEdit" data-id="${x.id}" style="min-height:38px;padding:6px 10px">Modifier</button>` : ""}
+      </div>
+      <button class="btn block" data-act="findAdd" data-id="${x.id}" style="min-height:44px;border:2px solid var(--accent);color:var(--accent);font-weight:700">${icon("plus")}Ajouter à Mes aliments</button>${myFinds()[x.id] ? `<div class="small muted">Signalée depuis ce téléphone : vous pouvez la corriger.</div>` : ""}</article>`;
   };
   return `<section class="card info"><div class="small">Partagez les magasins et sites où vous trouvez des produits hypoprotéinés. <b>Anonyme, sans compte.</b> Les valeurs sont celles des étiquettes : chaque famille fait son calcul.</div>
     <button class="btn primary block" data-act="findNew">${icon("plus")}Signaler une trouvaille</button></section>
@@ -1581,10 +1582,13 @@ function viewTrouvailles(p){
   ${findsState === "error" ? `<div class="warn small">Impossible de charger les trouvailles. Vérifiez la connexion. <button class="btn ghost" data-act="findReload" style="min-height:0;padding:0 4px">Réessayer</button></div>` : ""}
   ${FINDS === null && findsState === "loading" ? `<div class="empty">Chargement…</div>` : list.length ? list.map(row).join("") : FINDS ? `<div class="empty">${FINDS.length ? "Aucune trouvaille ne correspond." : "Aucune trouvaille pour l'instant. Soyez le premier à en signaler une !"}</div>` : ""}`;
 }
-function openFindNew(){
+/* trouvailles signalées depuis cet appareil : jeton de modification remis par le service */
+const MINE_KEY = "phecompte.mesTrouvailles";
+const myFinds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "{}"); } catch(e){ return {}; } };
+function openFindNew(edit){
   const scan = "BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-  let ou = "magasin";
-  sheet("Signaler une trouvaille", `
+  let ou = edit && edit.ou === "web" ? "web" : "magasin", fromOff = false;
+  sheet(edit ? "Modifier ma trouvaille" : "Signaler une trouvaille", `
     <p class="small muted" style="margin:0">Aucune information personnelle n'est demandée. Indiquez les valeurs de l'étiquette.</p>
     <div class="f"><span>Code-barres (facultatif)</span><div class="row" style="flex-wrap:nowrap"><input type="text" id="nEan" inputmode="numeric" maxlength="14" placeholder="Ex. : 3551100163661" class="grow">
       ${scan ? `<button class="btn" type="button" id="nScan">Scanner</button>` : ""}<button class="btn" type="button" id="nOff">Rechercher</button></div></div>
@@ -1592,17 +1596,20 @@ function openFindNew(){
     <div id="nOffMsg" class="small muted"></div>
     <label class="f">Ou choisir dans le catalogue<select id="nCata"><option value="">—</option>${HYPO_FOODS.filter(f => !isSub(f)).map(f => `<option value="${f.ref}">${esc(f.n)}</option>`).join("")}</select></label>
     <label class="f">Produit<input type="text" id="nProd" maxlength="80" placeholder="Ex. : pâtes alphabets"></label>
-    <div class="row" style="flex-wrap:nowrap"><label class="f grow">Marque<input type="text" id="nBrand" maxlength="60"></label><label class="f grow">Type<select id="nType">${FIND_TYPES.map(t => `<option>${t}</option>`).join("")}</select></label></div>
+    <div class="row" style="flex-wrap:nowrap"><label class="f grow">Marque<input type="text" id="nBrand" maxlength="60"></label><label class="f grow">Type<select id="nType"><option value="">— Choisir —</option>${FIND_TYPES.map(t => `<option>${t}</option>`).join("")}</select></label></div>
     <div class="row" style="flex-wrap:nowrap"><label class="f grow">Protéines /100 g<input type="text" id="nProt" inputmode="decimal" placeholder="Ex. : 0,4"></label><label class="f grow">kcal /100 g<input type="text" id="nKcal" inputmode="decimal"></label><label class="f grow">Paquet (g)<input type="text" id="nWeight" inputmode="decimal"></label></div>
-    <div class="f"><span>Où l'avez-vous trouvé ?</span><div class="seg" role="group"><button type="button" data-ou="magasin" aria-pressed="true">En magasin</button><button type="button" data-ou="web" aria-pressed="false">Sur le web</button></div></div>
-    <div id="nMag" style="display:grid;gap:10px"><label class="f">Magasin<input type="text" id="nStore" maxlength="60" placeholder="Ex. : Biocoop, pharmacie du Centre"></label>
+    <div class="f"><span>Où l'avez-vous trouvé ?</span><div class="seg" role="group"><button type="button" data-ou="magasin" aria-pressed="${ou === "magasin"}">En magasin</button><button type="button" data-ou="web" aria-pressed="${ou === "web"}">Sur le web</button></div></div>
+    <label class="row" id="nChkL" hidden style="flex-wrap:nowrap;gap:10px;cursor:pointer;background:color-mix(in srgb,var(--mid) 14%,transparent);border-radius:12px;padding:10px" for="nChk"><input type="checkbox" id="nChk" style="width:22px;height:22px;flex:none;accent-color:var(--accent)"><span class="small"><b>J'ai vérifié les protéines et les calories sur l'étiquette.</b> Les valeurs d'Open Food Facts sont saisies par des bénévoles et peuvent être fausses ou anciennes.</span></label>
+    <div id="nMag" ${ou === "magasin" ? "" : "hidden"} style="display:grid;gap:10px"><label class="f">Magasin<input type="text" id="nStore" maxlength="60" placeholder="Ex. : Biocoop, pharmacie du Centre"></label>
       <div class="row" style="flex-wrap:nowrap"><label class="f grow">Ville<input type="text" id="nCity" maxlength="60"></label><label class="f" style="width:120px">Code postal<input type="text" id="nCp" inputmode="numeric" maxlength="5"></label></div></div>
-    <label class="f" id="nWeb" hidden>Lien du site<input type="url" id="nUrl" placeholder="https://…"></label>
+    <label class="f" id="nWeb" ${ou === "web" ? "" : "hidden"}>Lien du site<input type="url" id="nUrl" placeholder="https://…"></label>
     <div class="row" style="flex-wrap:nowrap"><label class="f" style="width:120px">Prix (€)<input type="text" id="nPrice" inputmode="decimal"></label><label class="f grow">Remarque<input type="text" id="nNote" maxlength="200" placeholder="Ex. : rayon sans gluten"></label></div>
     <div id="nTs" hidden></div>
     <div id="nErr" class="err" role="alert"></div>
-    <button class="btn primary block" id="nSend">Partager la trouvaille</button>`, b => {
+    <button class="btn primary block" id="nSend">${edit ? "Enregistrer les corrections" : "Partager la trouvaille"}</button>`, b => {
       const $ = id => b.querySelector("#" + id), set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(v) : v; };
+      if (edit){ set("nEan", edit.ean); set("nProd", edit.product); set("nBrand", edit.brand); if (edit.type) $("nType").value = edit.type; set("nProt", edit.prot); set("nKcal", edit.kcal); set("nWeight", edit.weight_g);
+        set("nStore", edit.store); set("nCity", edit.city); set("nCp", edit.cp); set("nUrl", edit.url); set("nPrice", edit.price); set("nNote", edit.note); $("nTs").remove(); }
       b.querySelectorAll("[data-ou]").forEach(x => x.addEventListener("click", () => { ou = x.dataset.ou; b.querySelectorAll("[data-ou]").forEach(y => y.setAttribute("aria-pressed", y.dataset.ou === ou)); $("nMag").hidden = ou !== "magasin"; $("nWeb").hidden = ou !== "web"; }));
       $("nCata").addEventListener("change", () => { const f = FOOD.get($("nCata").value); if (!f) return; set("nProd", f.n); set("nBrand", f.marque); set("nProt", f.prot); set("nKcal", f.kcal); $("nType").value = CAT_TO_TYPE[f.cat] || "Autre"; });
       const off = async () => {
@@ -1616,7 +1623,8 @@ function openFindNew(){
           set("nProd", pr.product_name_fr || pr.product_name); set("nBrand", (pr.brands || "").split(",")[0].trim());
           set("nProt", nu.proteins_100g); set("nKcal", nu["energy-kcal_100g"]);
           const qm = String(pr.quantity || "").match(/([\d.,]+)\s*(g|kg)\b/i); if (qm) set("nWeight", parseNum(qm[1]) * (qm[2].toLowerCase() === "kg" ? 1000 : 1));
-          msg.textContent = "Trouvé sur Open Food Facts : vérifiez les valeurs avec l'étiquette.";
+          msg.innerHTML = `<span style="color:var(--high);font-weight:600">Trouvé sur Open Food Facts : comparez les protéines et les calories avec l'étiquette, elles peuvent être fausses.</span>`;
+          fromOff = true; $("nChkL").hidden = false; $("nChk").checked = false; ["nProt", "nKcal"].forEach(id => { $(id).style.outline = "2px solid var(--mid)"; $(id).addEventListener("input", () => { $(id).style.outline = ""; }, {once:true}); });
         } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : remplissez les champs depuis l'étiquette."; }
       };
       $("nOff").addEventListener("click", off);
@@ -1644,16 +1652,22 @@ function openFindNew(){
           ou, store:$("nStore").value, city:$("nCity").value, cp:$("nCp").value.trim(), url:$("nUrl").value.trim(), price:parseNum($("nPrice").value), note:$("nNote").value};
         ["prot","kcal","weight_g","price"].forEach(k => { if (isNaN(item[k])) item[k] = null; });
         const miss = [];
-        if (item.product.trim().length < 2) miss.push("le produit"); if (item.prot == null) miss.push("les protéines pour 100 g");
+        if (item.product.trim().length < 2) miss.push("le produit"); if (!item.type) miss.push("le type de produit"); if (item.prot == null) miss.push("les protéines pour 100 g");
         if (ou === "magasin" && (item.store.trim().length < 2 || item.city.trim().length < 2)) miss.push("le magasin et la ville");
         if (ou === "web" && !/^https?:\/\//i.test(item.url)) miss.push("le lien du site (https://…)");
+        if (fromOff && !$("nChk").checked) miss.push("la case « J'ai vérifié… » après comparaison avec l'étiquette");
         if (miss.length){ err.textContent = "À compléter : " + miss.join(", ") + "."; return; }
         err.textContent = ""; btn.disabled = true; btn.textContent = "Envoi…";
         try {
+          if (edit){
+            await api(`/trouvailles/${edit.id}/modifier`, {method:"POST", body:JSON.stringify({edit:myFinds()[edit.id], item})});
+            closeSheet(); toast("Trouvaille corrigée"); loadFinds(true); return;
+          }
           const token = await turnstileToken($("nTs"));
-          await api("/trouvailles", {method:"POST", body:JSON.stringify({token, item})});
+          const d = await api("/trouvailles", {method:"POST", body:JSON.stringify({token, item})});
+          if (d && d.id && d.edit){ const m = myFinds(); m[d.id] = d.edit; try { localStorage.setItem(MINE_KEY, JSON.stringify(m)); } catch(e){} }
           closeSheet(); toast("Merci ! Trouvaille partagée"); loadFinds(true);
-        } catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = "Partager la trouvaille"; }
+        } catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = edit ? "Enregistrer les corrections" : "Partager la trouvaille"; }
       });
     });
 }
@@ -2099,6 +2113,7 @@ document.addEventListener("click", e => {
     case "useRecipe": openUseRecipe(); break;
     case "findNew": openFindNew(); break;
     case "findAdd": openFindAdd(t.dataset.id); break;
+    case "findEdit": { const x = (FINDS || []).find(z => z.id === t.dataset.id); if (x) openFindNew(x); break; }
     case "findVote": findVote(t); break;
     case "findOu": findF.ou = t.dataset.k; render(); break;
     case "findReload": loadFinds(true); break;
