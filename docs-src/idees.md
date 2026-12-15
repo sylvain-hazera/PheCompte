@@ -17,3 +17,10 @@ En attente : photo d'une étiquette de boîte AGEPS, pour voir si elle porte un 
   (10506110 sur le carton, 10430328 sur le sachet), un code d'emballage du fabricant. Ni DLC ni lot.
 - Conséquence : l'EAN peut reconnaître le produit (à associer une fois au produit du catalogue), mais la DLC et le lot
   doivent être lus sur l'impression jet d'encre (saisie, scan de texte du clavier ou reconnaissance de caractères).
+
+### Test de lecture de la date et du lot sur un sachet (15 décembre 2026)
+
+Impression sur le sachet : « 27 12 2027 » (date de durabilité minimale), « 111658876 » (lot, probablement), « 004558 » (code de production, probablement).
+Tesseract (moteur possible dans l'appli) : photo entière « 2 2027 / 658876 », zone cadrée « 22027 / 658876 » ou « 131658876 » → inutilisable en l'état.
+Piste retenue : scan de texte du clavier (Google Lens, iPhone « Scanner le texte »), qui lit bien ces impressions, + un champ unique
+« coller le texte de l'étiquette » dont l'appli extrait la date (JJ MM AAAA) et le lot. Produit reconnu par l'EAN.
