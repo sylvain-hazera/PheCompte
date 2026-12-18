@@ -48,3 +48,6 @@ CREATE TABLE IF NOT EXISTS edits (find_id TEXT PRIMARY KEY, token_hash TEXT NOT 
 CREATE TABLE IF NOT EXISTS compo (find_id TEXT PRIMARY KEY, lait INTEGER NOT NULL DEFAULT 0, cereales INTEGER NOT NULL DEFAULT 0, pdt INTEGER NOT NULL DEFAULT 0, pdt_seule INTEGER NOT NULL DEFAULT 0);
 -- corrections de valeurs proposées par les familles (statut : attente | appliquee | ignoree)
 CREATE TABLE IF NOT EXISTS corrections (id TEXT PRIMARY KEY, find_id TEXT NOT NULL, created TEXT NOT NULL, prot REAL NOT NULL, kcal REAL, note TEXT, statut TEXT NOT NULL DEFAULT 'attente', ip_hash TEXT);
+-- photos de l'emballage d'une trouvaille (JPEG réduit sur le téléphone, sans métadonnées ; statut : attente | validee)
+CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, find_id TEXT NOT NULL, created TEXT NOT NULL, statut TEXT NOT NULL DEFAULT 'attente', data TEXT NOT NULL, ip_hash TEXT);
+CREATE INDEX IF NOT EXISTS photos_find ON photos (find_id, statut);

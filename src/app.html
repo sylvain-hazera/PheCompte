@@ -1635,11 +1635,13 @@ function viewTrouvailles(p){
       <div class="small num">${fmt(x.prot)} g de protéines${x.kcal != null ? ` · ${fmt(x.kcal, 0)} kcal` : ""} pour 100 g${x.weight_g ? ` · paquet de ${fmt(x.weight_g, 0)} g` : ""}${x.price != null ? ` · ${Number(x.price).toLocaleString("fr-FR", {minimumFractionDigits:2, maximumFractionDigits:2})} €` : ""}</div>
       ${x.compo ? `<div class="small">${esc(compoTxt(x.compo))}</div>` : ""}
       ${x.note ? `<div class="small muted">« ${esc(x.note)} »</div>` : ""}
+      ${x.photos && x.photos.length ? `<button class="row" data-act="findPhotos" data-id="${x.id}" aria-label="Voir les photos de ${esc(x.product)}" style="gap:6px;background:none;border:0;padding:0;cursor:pointer">${x.photos.slice(0, 4).map(ph => `<img src="${API}/photos/${ph}.jpg" alt="" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">`).join("")}</button>` : ""}
       <div class="small muted">Vu le ${frDate(x.last_seen.slice(0, 10))} · confirmé ${x.seen} fois${x.gone ? ` · plus disponible signalé ${x.gone} fois` : ""}</div>
       <div class="row" style="gap:6px">
         <button class="btn" data-act="findVote" data-id="${x.id}" data-k="vu" ${v[x.id] ? "disabled" : ""} style="min-height:38px;padding:6px 10px">Je l'ai vu aussi</button>
         <button class="btn" data-act="findVote" data-id="${x.id}" data-k="absent" ${v[x.id] ? "disabled" : ""} style="min-height:38px;padding:6px 10px">Plus disponible</button>
         ${myFinds()[x.id] ? `<button class="btn" data-act="findEdit" data-id="${x.id}" style="min-height:38px;padding:6px 10px">Modifier</button>` : ""}
+        <button class="btn" data-act="findPhotos" data-id="${x.id}" style="min-height:38px;padding:6px 10px">${x.photos && x.photos.length ? "Photos (" + x.photos.length + ")" : "Ajouter une photo"}</button>
       </div>
       ${findInMine(p, x) ? `<div class="row" style="justify-content:center;min-height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700" role="status">✓ Déjà dans Mes aliments</div>`
         : `<button class="btn block" data-act="findAdd" data-id="${x.id}" style="min-height:44px;border:2px solid var(--accent);color:var(--accent);font-weight:700">${icon("plus")}Ajouter à Mes aliments</button>`}${myFinds()[x.id] ? `<div class="small muted">Signalée depuis ce téléphone : vous pouvez la corriger.</div>` : ""}</article>`;
@@ -1760,6 +1762,58 @@ function openCalc(){
     draw(); $("kProt").focus();
   });
 }
+/* photos de l'emballage : réduites sur le téléphone (1280 px, JPEG) ; le passage par le canvas retire les métadonnées (GPS…) */
+const PHOTO_N = 3;
+async function shrinkPhoto(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Image illisible")); i.src = url; });
+    const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.8, d = c.toDataURL("image/jpeg", q);
+    while (d.length > 450000 && q > 0.35){ q -= 0.1; d = c.toDataURL("image/jpeg", q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+const photoBox = () => `<div class="f"><span>Photos de l'emballage (facultatif, ${PHOTO_N} au plus)</span>
+  <div class="row" data-phlist style="gap:8px"></div>
+  <label class="btn" style="justify-self:start;cursor:pointer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ajouter une photo<input type="file" accept="image/*" multiple data-phin hidden></label>
+  <div class="small muted">Seulement l'emballage : face avant, valeurs nutritionnelles, ingrédients. Pas de personne ni d'étiquette avec un nom. Les photos sont visibles après vérification.</div><div class="small" data-phmsg style="color:var(--high)"></div></div>`;
+function bindPhotos(root, list){
+  const lst = root.querySelector("[data-phlist]"), inp = root.querySelector("[data-phin]"), msg = root.querySelector("[data-phmsg]");
+  const draw = () => { lst.innerHTML = list.map((d, i) => `<span style="position:relative;display:inline-block"><img src="${d}" alt="Photo ${i + 1}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"><button type="button" data-phdel="${i}" aria-label="Retirer la photo ${i + 1}" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;line-height:1">×</button></span>`).join(""); };
+  lst.addEventListener("click", e => { const b = e.target.closest("[data-phdel]"); if (b){ list.splice(+b.dataset.phdel, 1); draw(); } });
+  inp.addEventListener("change", async () => {
+    msg.textContent = "";
+    for (const f of [...inp.files]){
+      if (list.length >= PHOTO_N){ msg.textContent = `${PHOTO_N} photos au plus.`; break; }
+      try { list.push(await shrinkPhoto(f)); } catch(e){ msg.textContent = "Une image n'a pas pu être lue."; }
+    }
+    inp.value = ""; draw();
+  });
+  draw();
+}
+async function sendPhotos(id, list){
+  let ok = 0, err = "";
+  for (const d of list){ try { await api(`/trouvailles/${id}/photos`, {method:"POST", body:JSON.stringify({data:d})}); ok++; } catch(e){ err = e.message; } }
+  return {ok, err};
+}
+function openFindPhotos(id){
+  const x = (FINDS || []).find(z => z.id === id); if (!x) return;
+  const list = [];
+  sheet("Photos : " + x.product, `${(x.photos || []).map(ph => `<img src="${API}/photos/${ph}.jpg" alt="Emballage de ${esc(x.product)}" style="width:100%;border-radius:12px;background:var(--line)" loading="lazy">`).join("") || `<div class="empty">Pas encore de photo validée.</div>`}
+    ${photoBox()}<div id="fpErr" class="err" role="alert"></div><button class="btn primary block" id="fpSend">Envoyer les photos</button>`, b => {
+    bindPhotos(b, list);
+    b.querySelector("#fpSend").addEventListener("click", async () => {
+      const btn = b.querySelector("#fpSend"); if (!list.length){ b.querySelector("#fpErr").textContent = "Ajoutez d'abord une photo."; return; }
+      btn.disabled = true; btn.textContent = "Envoi…";
+      const r = await sendPhotos(id, list);
+      if (r.ok){ closeSheet(); toast(`Merci ! ${r.ok > 1 ? r.ok + " photos envoyées" : "Photo envoyée"} : visible${r.ok > 1 ? "s" : ""} après vérification`); }
+      else { b.querySelector("#fpErr").textContent = r.err; btn.disabled = false; btn.textContent = "Envoyer les photos"; }
+    });
+  });
+}
 /* trouvailles signalées depuis cet appareil : jeton de modification remis par le service */
 const MINE_KEY = "phecompte.mesTrouvailles";
 const myFinds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "{}"); } catch(e){ return {}; } };
@@ -1783,6 +1837,7 @@ function openFindNew(edit){
       <div class="row" style="flex-wrap:nowrap"><label class="f grow">Ville<input type="text" id="nCity" maxlength="60"></label><label class="f" style="width:120px">Code postal<input type="text" id="nCp" inputmode="numeric" maxlength="5"></label></div></div>
     <label class="f" id="nWeb" ${ou === "web" ? "" : "hidden"}>Lien du site<input type="url" id="nUrl" placeholder="https://…"></label>
     <div class="row" style="flex-wrap:nowrap"><label class="f" style="width:120px">Prix (€)<input type="text" id="nPrice" inputmode="decimal"></label><label class="f grow">Remarque<input type="text" id="nNote" maxlength="200" placeholder="Ex. : rayon sans gluten"></label></div>
+    ${photoBox()}
     <div id="nTs" hidden></div>
     <div id="nErr" class="err" role="alert"></div>
     <button class="btn primary block" id="nSend">${edit ? "Enregistrer les corrections" : "Partager la trouvaille"}</button>`, b => {
@@ -1790,6 +1845,7 @@ function openFindNew(edit){
       if (edit){ set("nEan", edit.ean); set("nProd", edit.product); set("nBrand", edit.brand); if (edit.type) $("nType").value = edit.type; set("nProt", edit.prot); set("nKcal", edit.kcal); set("nWeight", edit.weight_g);
         set("nStore", edit.store); set("nCity", edit.city); set("nCp", edit.cp); set("nUrl", edit.url); set("nPrice", edit.price); set("nNote", edit.note); $("nTs").remove(); }
       const nBox = b.querySelector("[data-compobox]"); bindCompo(nBox);
+      const photos = []; bindPhotos(b, photos);
       b.querySelectorAll("[data-ou]").forEach(x => x.addEventListener("click", () => { ou = x.dataset.ou; b.querySelectorAll("[data-ou]").forEach(y => y.setAttribute("aria-pressed", y.dataset.ou === ou)); $("nMag").hidden = ou !== "magasin"; $("nWeb").hidden = ou !== "web"; }));
       $("nCata").addEventListener("change", () => { const f = FOOD.get($("nCata").value); if (!f) return; set("nProd", f.n); set("nBrand", f.marque); set("nProt", f.prot); set("nKcal", f.kcal); $("nType").value = CAT_TO_TYPE[f.cat] || "Autre"; });
       const off = async () => {
@@ -1842,12 +1898,15 @@ function openFindNew(edit){
         try {
           if (edit){
             await api(`/trouvailles/${edit.id}/modifier`, {method:"POST", body:JSON.stringify({edit:myFinds()[edit.id], item})});
-            closeSheet(); toast("Trouvaille corrigée"); loadFinds(true); return;
+            const ph = photos.length ? await sendPhotos(edit.id, photos) : null;
+            closeSheet(); toast(ph && ph.err && !ph.ok ? "Trouvaille corrigée, photos non envoyées : " + ph.err : "Trouvaille corrigée" + (ph && ph.ok ? " ; photos visibles après vérification" : "")); loadFinds(true); return;
           }
           const token = await turnstileToken($("nTs"));
           const d = await api("/trouvailles", {method:"POST", body:JSON.stringify({token, item})});
           if (d && d.id && d.edit){ const m = myFinds(); m[d.id] = d.edit; try { localStorage.setItem(MINE_KEY, JSON.stringify(m)); } catch(e){} }
-          closeSheet(); toast("Merci ! Trouvaille partagée"); loadFinds(true);
+          if (photos.length) btn.textContent = "Envoi des photos…";
+          const ph = photos.length && d && d.id ? await sendPhotos(d.id, photos) : null;
+          closeSheet(); toast(ph && ph.err && !ph.ok ? "Trouvaille partagée, photos non envoyées : " + ph.err : "Merci ! Trouvaille partagée" + (ph && ph.ok ? " ; photos visibles après vérification" : "")); loadFinds(true);
         } catch(e){ err.textContent = e.message; btn.disabled = false; btn.textContent = edit ? "Enregistrer les corrections" : "Partager la trouvaille"; }
       });
     });
@@ -2330,6 +2389,7 @@ document.addEventListener("click", e => {
     case "addFood": ui.search = ""; openAddFood(); break;
     case "useRecipe": openUseRecipe(); break;
     case "findNew": openFindNew(); break;
+    case "findPhotos": openFindPhotos(t.dataset.id); break;
     case "findAdd": openFindAdd(t.dataset.id); break;
     case "findEdit": { const x = (FINDS || []).find(z => z.id === t.dataset.id); if (x) openFindNew(x); break; }
     case "findVote": findVote(t); break;
