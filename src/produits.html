@@ -128,6 +128,7 @@ details summary{cursor:pointer;font-weight:700}
     <p><b>1 part = 20 mg de phénylalanine (Phé).</b> Pour un produit du commerce, la Phé est estimée à partir des protéines de l'étiquette : avec lait, céréales ou pommes de terre seules, 50 mg de Phé par gramme de protéines ; sinon 32 mg (moins de 0,8 g de protéines pour 100 g) ou 38 mg. Méthode de l'application aPhetit.</p>
     <p><b>Lait, céréales, pomme de terre</b> sont repérés automatiquement dans la liste d'ingrédients (les traces possibles ne comptent pas). Vérifiez sur l'emballage : la composition change le calcul.</p>
     <p><b>Fruits et légumes nature :</b> utilisez les listes SFEIM de l'application, pas le calcul par les protéines. Ils sont masqués par défaut.</p>
+    <p><b>Aspartame :</b> les produits dont les ingrédients contiennent de l'aspartame (E951, E962), source de phénylalanine, sont exclus. Quand les ingrédients ne sont pas connus, vérifiez sur l'emballage (mention « contient une source de phénylalanine ») ; les produits allégés ou « zéro » dans ce cas portent l'étiquette « vérifier aspartame ».</p>
     <p><b>« &lt; 0,5 g »</b> sur l'étiquette est compté 0,25 g. Les produits hypoprotéinés AGEPS ne comptent pas de parts et ne figurent pas ici.</p>
     <p class="muted">Valeurs relevées sur les sites des enseignes à la date indiquée ; elles peuvent changer. Pour les enseignes dont le site ne permet pas de relevé (Carrefour, Intermarché, Système U, Lidl, Aldi, Monoprix, Franprix, Casino, Netto), les valeurs viennent d'Open Food Facts, une base collaborative parfois ancienne : la colonne Source l'indique. Corrections et photos proposées par les familles : appliquées après vérification. Pour un profil lysine, les parts ne peuvent pas être calculées à partir des protéines. Outil indicatif, qui ne remplace pas l'avis de l'équipe médicale.</p>
   </section>
@@ -176,7 +177,7 @@ function build(){
     const lait = cp ? !!cp.lait : !!(fl & 1), cer = cp ? !!cp.cereales : !!(fl & 2), pdt = cp ? !!cp.pdt : !!(fl & 4), pdtS = cp ? !!cp.pdt_seule : false;
     const prot = c.prot != null ? c.prot : prot0, kcal = c.kcal != null ? c.kcal : kcal0, avec = lait || cer || (pdt && pdtS);
     rows.push({id, src:"gms", shop, shopName:SHOPS[shop] ? SHOPS[shop].nom : shop, name, rayon, prot, ptxt:c.prot != null ? fmt(c.prot) + " g" : ptxt, kcal, lait, cer, pdt, avec, rule:avec ? "avec" : "sans",
-      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), url, ph:(EX.photos[id] || []).length, photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
+      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), aspRisk:!!(fl & 64), url, ph:(EX.photos[id] || []).length, photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
   }
   for (const x of FINDS){
     const cp = x.compo || {}, avec = !!(cp.lait || cp.cereales || (cp.pdt && cp.pdt_seule));
@@ -229,7 +230,7 @@ function drawBody(){
   $("count").textContent = `${fmt(list.length, 0)} produit${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
   $("tb").innerHTML = list.slice(0, shown).map(r => `<tr data-id="${esc(r.id)}" tabindex="0">
     <td>${esc(r.shopName)}</td>
-    <td class="name">${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}</td>
+    <td class="name">${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</td>
     <td class="small">${esc(r.rayon)}</td>
     <td class="n">${esc(r.ptxt || fmt(r.prot))}</td>
     <td class="n">${fmt(r.kcal, 0)}</td>
@@ -266,7 +267,8 @@ function openPanel(id){
     ${r.source === "off" ? `<div class="small" style="background:color-mix(in srgb,var(--mid) 14%,transparent);border-radius:10px;padding:8px 10px">Valeurs d'Open Food Facts (base collaborative), fiche mise à jour le ${new Date(r.maj + "T12:00").toLocaleDateString("fr-FR")} : le site de l'enseigne ne permet pas de relevé automatique. Vérifiez sur l'emballage.</div>` : ""}
     <div class="card"><div class="small muted" style="font-weight:600">1 part de Phé =</div><div class="big">${r.nat ? "liste SFEIM" : r.w ? fmt(r.w, 0) + " g" : "aucune part"}</div>
       <div class="grid3"><div class="stat"><b>${esc(r.ptxt || fmt(r.prot))}</b><span class="small muted">protéines /100 g</span></div><div class="stat"><b>${r.kcal != null ? fmt(r.kcal, 0) : "–"}</b><span class="small muted">kcal /100 g</span></div><div class="stat"><b>${r.prot ? fmt(r.prot * mgPerG(r.prot, r.avec), 0) : 0}</b><span class="small muted">mg de Phé /100 g</span></div></div>
-      <div class="small">Calcul ${r.avec ? "avec lait ou céréales (50 mg de Phé par g de protéines)" : `sans lait ni céréales (${mgPerG(r.prot, false)} mg de Phé par g de protéines)`}. ${r.known ? "" : "Ingrédients non disponibles : vérifiez la composition sur l'emballage."}</div>
+      <div class="small">Calcul ${r.avec ? "avec lait ou céréales (50 mg de Phé par g de protéines)" : `sans lait ni céréales (${mgPerG(r.prot, false)} mg de Phé par g de protéines)`}. ${r.known ? "" : "Ingrédients non disponibles : vérifiez la composition et l'absence d'aspartame sur l'emballage."}</div>
+      ${r.aspRisk ? `<div class="small" style="background:color-mix(in srgb,var(--high) 14%,transparent);border-radius:10px;padding:8px 10px"><b>Vérifiez l'aspartame (E951)</b> : produit allégé ou « zéro » dont les ingrédients ne sont pas connus. L'aspartame est une source de phénylalanine : s'il en contient, ce produit est à éviter.</div>` : ""}
       ${r.nat ? `<div class="small"><b>Fruit ou légume nature :</b> comptez-le avec les listes SFEIM de l'application.</div>` : ""}
       <div class="row"><label class="f" style="flex:1 1 140px">Quantité (g)<input type="text" inputmode="decimal" id="pQty" placeholder="Ex. : 150"></label><div id="pQtyR" style="flex:2 1 200px;font-weight:700;padding-bottom:8px"></div></div>
       ${r.url ? `<a class="small" href="${esc(r.url)}" target="_blank" rel="noopener nofollow">${r.source === "off" ? "Voir la fiche Open Food Facts" : r.source === "fam" ? "Voir le site" : "Voir la fiche sur le site de l'enseigne"} ↗</a>` : ""}

@@ -76,6 +76,7 @@ Si la diététicienne a fixé une cible de calories (par exemple 85 kcal par kil
 - Une valeur fausse ou une composition différente sur l'emballage ? « Corriger une valeur », sans compte. Vous pouvez aussi ajouter une photo de l'emballage. Corrections et photos sont visibles après vérification.
 - La colonne Source indique d'où vient la valeur : le site de l'enseigne, ou Open Food Facts (base collaborative, parfois ancienne) pour les enseignes dont le site ne permet pas de relevé. Vérifiez toujours l'emballage.
 - Les fruits et légumes nature sont masqués : comptez-les avec les listes de l'onglet Repas.
+- Les produits contenant de l'aspartame (E951), source de phénylalanine, sont exclus. Si les ingrédients manquent, vérifiez l'emballage : la mention « contient une source de phénylalanine » signale l'aspartame. La calculette et l'ajout d'un produit par code-barres préviennent aussi quand Open Food Facts indique de l'aspartame.
 
 **Trouvailles** : dans l'onglet Trouvailles, partagez les magasins et sites où vous trouvez des produits hypoprotéinés, avec jusqu'à 3 photos de l'emballage (face avant, valeurs nutritionnelles, ingrédients ; jamais de personne ni d'étiquette avec un nom).
 

@@ -15,7 +15,7 @@ CHAINS = {
   "casino":      ["stores_tags=casino", "brands_tags=casino", "brands_tags=casino-bio", "brands_tags=casino-delices"],
   "netto":       ["stores_tags=netto"],
 }
-F = "code,lang,product_name_fr,product_name,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,categories_tags_fr,last_modified_t"
+F = "code,lang,product_name_fr,product_name,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,categories_tags_fr,additives_tags,last_modified_t"
 SINCE = time.time() - 6 * 365 * 86400   # fiches mises à jour depuis 6 ans
 def get(url):
     for i in range(8):
@@ -47,7 +47,7 @@ for chain, qs in CHAINS.items():
                 kc = nu.get("energy-kcal_100g")
                 rows[c] = {"url": f"https://fr.openfoodfacts.org/produit/{c}", "name": name + (f" ({br})" if br and br.lower() not in name.lower() else "") + (f" - {qty}" if qty else ""),
                            "sous": "", "rayon": " > ".join((p.get("categories_tags_fr") or [])[-2:]), "prot": round(float(pr), 2), "prot_txt": f"{round(float(pr), 2)} g".replace(".", ","),
-                           "kcal": round(float(kc)) if isinstance(kc, (int, float)) else None, "ing": (p.get("ingredients_text_fr") or p.get("ingredients_text") or "")[:1500],
+                           "kcal": round(float(kc)) if isinstance(kc, (int, float)) else None, "ing": ((p.get("ingredients_text_fr") or p.get("ingredients_text") or "")[:1500] + (" (additif E951 aspartame)" if {"en:e951", "en:e962"} & set(p.get("additives_tags") or []) else "")).strip(),
                            "src": "off", "maj": datetime.date.fromtimestamp(p.get("last_modified_t") or 0).isoformat()}
             print(chain, q, page, d.get("count"), len(rows), flush=True)
             if not ps or page * 100 >= (d.get("count") or 0) or page >= 60: break

@@ -1659,10 +1659,12 @@ function viewTrouvailles(p){
 /* ingrédients repérés dans une fiche Open Food Facts : lait, céréales, pomme de terre (indice pour choisir le type de produit) */
 function offFlags(pr){
   const txt = foldN([pr.ingredients_text_fr, pr.ingredients_text, (pr.ingredients_tags || []).join(" "), (pr.allergens_tags || []).join(" ")].join(" ")), has = re => re.test(txt);
-  return {lait: has(/en:milk|\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine/), cereales: has(/en:gluten|en:wheat|en:rice|en:oat|en:barley|en:maize|\bble\b|\briz\b|avoine|orge|mais\b|semoule|farine|cereale|amidon de ble|pates\b|biscuit/), pdt: has(/pomme(s)? de terre|en:potato/)};
+  const txtA = txt + " " + (pr.additives_tags || []).join(" ");
+  return {asp: /en:e951|en:e962|aspartame|\be ?-?951\b|\be ?-?962\b|phenylalanine/.test(txtA), lait: has(/en:milk|\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine/), cereales: has(/en:gluten|en:wheat|en:rice|en:oat|en:barley|en:maize|\bble\b|\briz\b|avoine|orge|mais\b|semoule|farine|cereale|amidon de ble|pates\b|biscuit/), pdt: has(/pomme(s)? de terre|en:potato/)};
 }
 function offAdvice(f){
   if (!f) return "";
+  if (f.asp) return `<div style="background:color-mix(in srgb,var(--high) 16%,transparent);color:var(--ink);border-radius:10px;padding:8px 10px"><b style="color:var(--high)">Contient de l'aspartame (E951) : source de phénylalanine.</b> Ce produit est déconseillé, et le calcul par les protéines ne compte pas sa phénylalanine. Vérifiez sur l'étiquette (« contient une source de phénylalanine »).</div>`;
   const ing = [f.lait && "du lait", f.cereales && "des céréales", f.pdt && "de la pomme de terre"].filter(Boolean);
   if (!ing.length) return "Open Food Facts : ni lait, ni céréales, ni pomme de terre repérés dans les ingrédients. Vérifiez sur l'étiquette.";
   return `<b>Open Food Facts : contient ${ing.join(", ").replace(/, ([^,]*)$/, " et $1")}.</b> ` + (f.lait || f.cereales ? "Type conseillé : « avec lait ou céréales »." : "Légumes avec pommes de terre : « sans lait ni céréales » ; pommes de terre seules : « avec lait ou céréales ».") + " Vérifiez sur l'étiquette.";
@@ -1682,7 +1684,7 @@ async function scanBarcode(vid, msg){
     requestAnimationFrame(loop); }; loop(); });
 }
 async function offProduct(ean){
-  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`);
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags,additives_tags`);
   const d = await r.json(); return d.status === 1 && d.product ? d.product : null;
 }
 /* calculette de magasin : parts d'un produit du commerce à la volée, rien n'est enregistré sauf demande */
@@ -1719,8 +1721,9 @@ function openCalc(){
       return {ok:true, v, mg, w, rule, lait, compo, q: isNaN(q) || q <= 0 ? null : Math.min(q, 10000), k: isNaN(k) || k < 0 || k > 900 ? null : k};
     };
     const pts = g => Math.round(10 * g * r0.mg / 100 / R.mg) / 10;
-    let r0 = {};
-    const draw = () => {
+    let r0 = {}, asp = false;
+    const draw = () => { draw0(); if (asp && !lys) $("kRes").insertAdjacentHTML("afterbegin", `<div style="background:var(--high);color:#fff;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:700">Contient de l'aspartame : source de phénylalanine non comptée ici. Produit déconseillé.</div>`); };
+    const draw0 = () => {
       const r = r0 = calc(), out = $("kRes");
       if (!r.ok){ out.innerHTML = `<div class="small" style="opacity:.85">${esc(r.msg)}</div>`; return; }
       if (!r.w){ out.innerHTML = `<div style="font:800 1.6rem var(--f-display)">0 part</div><div class="small" style="opacity:.85">Sans ${lys ? "lysine" : "protéines"} : ce produit ne compte pas de part.</div>`; return; }
@@ -1734,7 +1737,7 @@ function openCalc(){
     const off = async () => {
       const ean = $("kEan").value.replace(/\D/g, ""), msg = $("kOffMsg");
       if (ean.length < 8){ msg.textContent = "Saisissez le code-barres (8 à 14 chiffres)."; return; }
-      msg.textContent = "Recherche sur Open Food Facts…";
+      msg.textContent = "Recherche sur Open Food Facts…"; asp = false;
       try {
         const pr = await offProduct(ean); if (!pr) throw 0;
         const nu = pr.nutriments || {}, set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(Math.round(v * 100) / 100) : v; };
@@ -1745,7 +1748,7 @@ function openCalc(){
         const qm = /([\d]+(?:[.,]\d+)?)\s*(kg|g)\b/i.exec(pr.quantity || "");
         if (qm && !$("kQty").value) set("kQty", parseNum(qm[1]) * (qm[2].toLowerCase() === "kg" ? 1000 : 1));
         let extra = "";
-        if (!lys){ const f = offFlags(pr); setCompo(cb, {lait:f.lait, cereales:f.cereales, pdt:f.pdt}); extra = `<div style="margin-top:6px">${offAdvice(f)}</div>`; }
+        if (!lys){ const f = offFlags(pr); asp = f.asp; setCompo(cb, {lait:f.lait, cereales:f.cereales, pdt:f.pdt}); extra = `<div style="margin-top:6px">${offAdvice(f)}</div>`; }
         msg.innerHTML = `<span style="color:var(--high);font-weight:600">${esc(nm || "Produit")} trouvé sur Open Food Facts : comparez avec l'étiquette, les valeurs peuvent être fausses.${lys ? " La lysine n'y figure pas : saisissez-la à la main." : ""}</span>${extra}`;
         draw();
       } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : saisissez les valeurs de l'étiquette."; }
@@ -1856,7 +1859,7 @@ function openFindNew(edit, pre){
         if (ean.length < 8){ msg.textContent = "Saisissez le code-barres (8 à 14 chiffres)."; return; }
         msg.textContent = "Recherche sur Open Food Facts…";
         try {
-          const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags`);
+          const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_fr,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,ingredients_tags,allergens_tags,additives_tags`);
           const d = await r.json(); if (d.status !== 1 || !d.product) throw 0;
           const pr = d.product, nu = pr.nutriments || {};
           set("nProd", pr.product_name_fr || pr.product_name); set("nBrand", (pr.brands || "").split(",")[0].trim());
