@@ -77,6 +77,12 @@ def og(s):
     m = re.search(r'<meta property="og:title" content="([^"]*)"', s)
     return html.unescape(m.group(1)).strip() if m else ""
 
+def image(s):
+    m = re.search(r'<meta property="og:image" content="([^"]+)"', s)
+    if m: return html.unescape(m.group(1))
+    m = re.search(r'"image"\s*:\s*\[?\s*"(https://[^"]+)"', s)
+    return json.loads('"' + m.group(1) + '"') if m else ""
+
 def picard(url, s):
     """Picard : fil d'Ariane, ingrédients et un tableau nutritionnel par composant (plat + sauce…)."""
     bc = [html.unescape(x) for x in re.findall(r'"@type":"ListItem","position":\d+,"item":"[^"]*","name":"([^"]*)"', s)]
@@ -91,7 +97,7 @@ def picard(url, s):
         p = re.search(r"\nProtéines\n([<]?\s*[\d,.]+\s*g)", sg); k = re.search(r"\nEnergie\n[\d\s,.]+kJ\n([\d\s,.]+)kcal", sg)
         subs.append({"sous": sg.split("\n", 1)[0] if len(parts) > 1 else "", "prot_txt": p.group(1).strip() if p else None, "prot": num(p.group(1).replace("g", "")) if p else None, "kcal": num(k.group(1)) if k else None})
     first = next((x for x in subs if x["prot"] is not None), {"prot_txt": None, "prot": None, "kcal": None})
-    return {"url": url, "name": bc[-1] if bc else "", "rayon": " > ".join(bc[2:4]), "prot_txt": first["prot_txt"], "prot": first["prot"], "kcal": first["kcal"], "ing": ing, "subs": subs if len(subs) > 1 else []}
+    return {"url": url, "name": bc[-1] if bc else "", "rayon": " > ".join(bc[2:4]), "prot_txt": first["prot_txt"], "prot": first["prot"], "kcal": first["kcal"], "ing": ing, "img": image(s), "subs": subs if len(subs) > 1 else []}
 
 def parse(url, s):
     if SHOP == "picard": return picard(url, s)
@@ -119,7 +125,7 @@ def parse(url, s):
             b = json.loads('"' + m.group(1) + '"')
             if b and b.lower() not in name.lower(): name = f"{name} ({b})"
         ing = ing_after(t, r"Composition et allergènes\s*(?:\|\s*)+Composition") or ing_after(t, r"Ingrédients\s*:")
-    return {"url": url, "name": name, "rayon": rayon, "prot_txt": ptxt, "prot": prot, "kcal": kcal, "ing": ing[:3000]}
+    return {"url": url, "name": name, "rayon": rayon, "prot_txt": ptxt, "prot": prot, "kcal": kcal, "ing": ing[:3000], "img": image(s)}
 
 def discover():
     p = os.path.join(D, "urls.txt")

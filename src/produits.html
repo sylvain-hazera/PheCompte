@@ -60,7 +60,11 @@ th[aria-sort=descending] button::after{content:" ↓";opacity:1}
 td.n,th.n{text-align:right}
 tbody tr{cursor:pointer}
 tbody tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
-td.name{font-weight:600;min-width:220px}
+td.name{font-weight:600;min-width:240px}
+.pn{display:flex;gap:9px;align-items:flex-start}
+img.mini{width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;flex:none}
+img.site{max-width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#fff;display:block;margin:0 auto}
+a.lnk{white-space:nowrap}
 td.name .s{display:block;font-weight:400;font-size:.8rem;color:var(--muted)}
 .tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
 .tag.avec{background:color-mix(in srgb,var(--mid) 18%,transparent);color:var(--mid)}
@@ -172,12 +176,12 @@ const COLS = [
 
 function build(){
   const rows = [];
-  for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url, maj] of (DATA ? DATA.p : [])){
+  for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url, maj, img] of (DATA ? DATA.p : [])){
     const c = EX.corr[id] || {}, cp = c.compo;
     const lait = cp ? !!cp.lait : !!(fl & 1), cer = cp ? !!cp.cereales : !!(fl & 2), pdt = cp ? !!cp.pdt : !!(fl & 4), pdtS = cp ? !!cp.pdt_seule : false;
     const prot = c.prot != null ? c.prot : prot0, kcal = c.kcal != null ? c.kcal : kcal0, avec = lait || cer || (pdt && pdtS);
     rows.push({id, src:"gms", shop, shopName:SHOPS[shop] ? SHOPS[shop].nom : shop, name, rayon, prot, ptxt:c.prot != null ? fmt(c.prot) + " g" : ptxt, kcal, lait, cer, pdt, avec, rule:avec ? "avec" : "sans",
-      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), aspRisk:!!(fl & 64), url, ph:(EX.photos[id] || []).length, photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
+      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), aspRisk:!!(fl & 64), url, img:img || "", ph:(EX.photos[id] || []).length + (img ? 1 : 0), photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
   }
   for (const x of FINDS){
     const cp = x.compo || {}, avec = !!(cp.lait || cp.cereales || (cp.pdt && cp.pdt_seule));
@@ -230,7 +234,7 @@ function drawBody(){
   $("count").textContent = `${fmt(list.length, 0)} produit${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
   $("tb").innerHTML = list.slice(0, shown).map(r => `<tr data-id="${esc(r.id)}" tabindex="0">
     <td>${esc(r.shopName)}</td>
-    <td class="name">${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</td>
+    <td class="name"><div class="pn">${r.img ? `<img class="mini" src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</span></div></td>
     <td class="small">${esc(r.rayon)}</td>
     <td class="n">${esc(r.ptxt || fmt(r.prot))}</td>
     <td class="n">${fmt(r.kcal, 0)}</td>
@@ -238,7 +242,7 @@ function drawBody(){
     <td><span class="tag ${r.rule}">${r.avec ? "avec lait/céréales" : "sans"}</span>${r.known ? "" : ` <span class="tag" title="Ingrédients non disponibles">?</span>`}</td>
     <td>${yn(r.lait)}</td><td>${yn(r.cer)}</td><td>${yn(r.pdt)}</td>
     <td class="n">${r.ph ? "📷 " + r.ph : ""}</td>
-    <td class="small">${r.source === "off" ? `Open Food Facts<br><span class="muted">fiche ${esc(r.maj.slice(0, 4))}</span>` : r.source === "fam" ? "Famille" : "Site"}</td></tr>`).join("") || `<tr><td colspan="${COLS.length}" class="muted" style="text-align:center;padding:24px">Aucun produit ne correspond aux filtres.</td></tr>`;
+    <td class="small">${r.source === "off" ? `Open Food Facts<br><span class="muted">fiche ${esc(r.maj.slice(0, 4))}</span>` : r.source === "fam" ? "Famille" : "Site"}${r.url ? `<br><a href="${esc(r.url)}" target="_blank" rel="noopener nofollow" class="lnk">Voir la fiche ↗</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="${COLS.length}" class="muted" style="text-align:center;padding:24px">Aucun produit ne correspond aux filtres.</td></tr>`;
   $("more").hidden = list.length <= shown; $("moreB").textContent = `Afficher plus (${fmt(list.length - shown, 0)} restants)`;
 }
 function redraw(head){ if (head) drawHead(); drawShops(); drawBody(); }
@@ -275,7 +279,9 @@ function openPanel(id){
     </div>
     <div class="bar"><button class="btn primary" id="pMine" type="button">Ajouter à Mes aliments</button>${r.src === "gms" ? `<button class="btn" id="pFind" type="button">Je l'ai trouvé en magasin</button>` : `<a class="btn" href="index.html#trouvailles">Voir dans les Trouvailles</a>`}</div>
     <section class="card"><h3>Photos de l'emballage</h3>
-      <div class="thumbs">${r.photos.length ? r.photos.map(p => `<img src="${API}/photos/${esc(p)}.jpg" alt="Emballage : ${esc(r.name)}" loading="lazy">`).join("") : `<span class="small muted">Pas encore de photo.</span>`}</div>
+      ${r.img ? `<figure style="margin:0"><img class="site" src="${esc(r.img.replace(/([?&])sh=\d+/, "$1sh=500"))}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"><figcaption class="small muted">Photo du ${r.source === "off" ? "site Open Food Facts" : "site de l'enseigne"}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener nofollow">voir la fiche ↗</a>` : ""}</figcaption></figure>` : ""}
+      ${r.img && r.photos.length ? `<div class="small muted" style="font-weight:600">Photos des familles</div>` : ""}
+      <div class="thumbs">${r.photos.length ? r.photos.map(p => `<img src="${API}/photos/${esc(p)}.jpg" alt="Emballage : ${esc(r.name)}" loading="lazy">`).join("") : `<span class="small muted">${r.img ? "Pas encore de photo prise en magasin par une famille." : "Pas encore de photo."}</span>`}</div>
       <div class="thumbs" id="pNew"></div>
       <label class="btn" style="justify-self:start;cursor:pointer">📷 Ajouter une photo<input type="file" accept="image/*" multiple id="pFile" hidden></label>
       <div class="small muted">Seulement l'emballage : face avant, valeurs nutritionnelles, ingrédients. Pas de personne ni d'étiquette avec un nom. Visible après vérification.</div>
@@ -341,7 +347,7 @@ const onCol = e => { const x = e.target.closest("[data-col]"); if (!x) return; c
 $("tf").addEventListener("input", onCol); $("tf").addEventListener("change", onCol);
 $("reset").onclick = () => { st.q = ""; $("q").value = ""; st.shops.clear(); st.col = {}; st.hideNat = true; st.hideComp = false; st.onlyPhoto = false; $("hideNat").checked = true; $("hideComp").checked = false; $("onlyPhoto").checked = false; shown = 200; redraw(true); };
 $("moreB").onclick = () => { shown += 300; drawBody(); };
-$("tb").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr) openPanel(tr.dataset.id); };
+$("tb").onclick = e => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-id]"); if (tr) openPanel(tr.dataset.id); };
 $("tb").onkeydown = e => { if (e.key === "Enter"){ const tr = e.target.closest("tr[data-id]"); if (tr) openPanel(tr.dataset.id); } };
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("panelRoot").innerHTML = ""; });
 

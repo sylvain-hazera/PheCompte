@@ -23,7 +23,26 @@ def flags(ing, rayon, name):
     lait, cer, pdt = bool(LAIT.search(i)), bool(CER.search(i)), bool(PDT.search(i))
     nature = bool(FL.search(fold(rayon))) and not TRANSFO.search(fold(name)) and len([x for x in re.split(r"[,;]", i) if x.strip()]) <= 1
     return lait, cer, pdt, nature, bool(i.strip())
+def clean_rayon(shop, rayon):
+    """Leclerc classe ses produits par marque (« Nos produits Marque Repère > Alimentaire Marque Repère > Frais Marque Repère > … ») :
+    on retire la marque pour garder le vrai rayon (« Frais > Charcuteries > … »)."""
+    parts = [x.strip() for x in (rayon or "").split(">") if x.strip()]
+    if shop != "leclerc" or not parts or not parts[0].startswith("Nos produits "): return rayon or ""
+    brand = parts[0][len("Nos produits "):].strip()
+    out = []
+    for x in parts[1:]:
+        if x == brand: continue
+        if x.endswith(" " + brand): x = x[:-len(brand) - 1].strip()
+        elif x.endswith(brand) and x != brand: x = x[:-len(brand)].strip(" -")
+        if x and x.lower() not in ("alimentaire", "nos produits"): out.append(x)
+    if brand.lower().startswith("bio") and out and not out[0].lower().startswith("bio"): out.insert(0, "Bio")
+    return " > ".join(out)
+def ean_img(url):
+    m = re.search(r"-(\d{8,14})$", url)
+    return f"https://media.e.leclerc/{m.group(1)}" if m and "e.leclerc" in url else ""
 def main(src=None, xlsx=None):
+    imgf = pathlib.Path(__file__).resolve().parent.parent / "data/gms/images.json"
+    imgs = json.loads(imgf.read_text(encoding="utf-8")) if imgf.exists() else {}
     src = src or pathlib.Path(__file__).resolve().parent.parent / "data/gms"
     rows, shops = [], {}
     for f in sorted(pathlib.Path(src).glob("*.jsonl")):
@@ -36,31 +55,38 @@ def main(src=None, xlsx=None):
             key = (r["url"], r.get("sous") or "")
             if key in seen: continue
             seen.add(key); n += 1
+            r["rayon"] = clean_rayon(shop, r.get("rayon"))
+            img = r.get("img") or imgs.get(r["url"]) or ean_img(r["url"])
+            if img and r.get("src") != "off": imgs[r["url"]] = img
             lait, cer, pdt, nature, known = flags(r.get("ing"), r.get("rayon") or "", r["name"])
             pid = shop + "-" + hashlib.sha1((r["url"] + "#" + (r.get("sous") or "")).encode()).hexdigest()[:10]
             nm = r["name"].strip() + (" — " + r["sous"].strip() if r.get("sous") else "")
             asp_risk = not known and bool(ALLEGE.search(fold(r["name"])))   # ingrédients inconnus et produit allégé : vérifier l'aspartame
             fl = lait * 1 | cer * 2 | pdt * 4 | nature * 8 | bool(r.get("sous")) * 16 | known * 32 | asp_risk * 64
-            rows.append([pid, shop, nm, (r.get("rayon") or "").strip(), round(p, 2), r.get("prot_txt") or "", r.get("kcal"), fl, r["url"], r.get("maj") or ""])
+            rows.append([pid, shop, nm, (r.get("rayon") or "").strip(), round(p, 2), r.get("prot_txt") or "", r.get("kcal"), fl, r["url"], r.get("maj") or "", img or ""])
         mp = f.with_suffix(".meta.json"); meta = json.loads(mp.read_text()) if mp.exists() else {}
         shops[shop] = {"nom": SHOPS.get(shop, shop.capitalize()), "n": n, "date": meta.get("date") or datetime.date.fromtimestamp(f.stat().st_mtime).isoformat(), "src": meta.get("src", "site"), "complet": meta.get("complet", True)}
     rows.sort(key=lambda x: (x[1], x[3], x[4], x[2]))
     out = {"maj": datetime.date.today().isoformat(), "max": MAX, "magasins": shops,
-           "colonnes": ["id", "magasin", "nom", "rayon", "prot", "prot_txt", "kcal", "flags (1 lait, 2 céréales, 4 pomme de terre, 8 fruit/légume nature, 16 composant, 32 ingrédients connus, 64 aspartame à vérifier)", "url", "date de la fiche Open Food Facts"], "p": rows}
+           "colonnes": ["id", "magasin", "nom", "rayon", "prot", "prot_txt", "kcal", "flags (1 lait, 2 céréales, 4 pomme de terre, 8 fruit/légume nature, 16 composant, 32 ingrédients connus, 64 aspartame à vérifier)", "url", "date de la fiche Open Food Facts", "photo"], "p": rows}
     dst = pathlib.Path(__file__).resolve().parent.parent / "data/produits-gms.json"
     dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    imgf.write_text(json.dumps(imgs, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
     print(len(rows), "produits ;", {k: v["n"] for k, v in shops.items()})
     if xlsx:
         from openpyxl import Workbook
         from openpyxl.styles import Font
         wb = Workbook(); ws = wb.active; ws.title = "Produits ≤ 4 g"
-        ws.append(["Enseigne", "Source", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Aspartame à vérifier (ingrédients inconnus)", "Lien"])
+        ws.append(["Enseigne", "Source", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Aspartame à vérifier (ingrédients inconnus)", "Lien vers la fiche", "Photo"])
         for c in ws[1]: c.font = Font(bold=True)
-        for pid, shop, nm, ray, p, pt, k, fl, url, maj in rows:
+        for pid, shop, nm, ray, p, pt, k, fl, url, maj, im in rows:
             avec = bool(fl & 3); mg = 50 if avec else (32 if p < 0.8 else 38)
             ws.append([shops[shop]["nom"], f"Open Food Facts ({maj})" if maj else "Site de l'enseigne", nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
-                       "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", "oui" if fl & 64 else "", url])
+                       "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", "oui" if fl & 64 else "", url, im])
+        for row in ws.iter_rows(min_row=2):
+            for c in row[-2:]:
+                if c.value: c.hyperlink = c.value; c.style = "Hyperlink"
         ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "D2"
-        for col, w in zip("ABCDEFGHIJKLMNOP", [12, 22, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 14, 60]): ws.column_dimensions[col].width = w
+        for col, w in zip("ABCDEFGHIJKLMNOPQ", [12, 22, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 14, 60, 40]): ws.column_dimensions[col].width = w
         wb.save(xlsx)
 if __name__ == "__main__": main(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None, sys.argv[2] if len(sys.argv) > 2 else None)
