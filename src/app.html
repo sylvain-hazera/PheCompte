@@ -1647,7 +1647,8 @@ function viewTrouvailles(p){
         : `<button class="btn block" data-act="findAdd" data-id="${x.id}" style="min-height:44px;border:2px solid var(--accent);color:var(--accent);font-weight:700">${icon("plus")}Ajouter à Mes aliments</button>`}${myFinds()[x.id] ? `<div class="small muted">Signalée depuis ce téléphone : vous pouvez la corriger.</div>` : ""}</article>`;
   };
   return `<section class="card info"><div class="small">Partagez les magasins et sites où vous trouvez des produits hypoprotéinés. <b>Anonyme, sans compte.</b> Les valeurs sont celles des étiquettes : chaque famille fait son calcul.</div>
-    <button class="btn primary block" data-act="findNew">${icon("plus")}Signaler une trouvaille</button></section>
+    <button class="btn primary block" data-act="findNew">${icon("plus")}Signaler une trouvaille</button>
+    <a class="btn block" href="produits.html">Produits en magasin à 4 g de protéines ou moins</a></section>
   <input type="search" id="findQ" placeholder="Produit, marque, magasin, ville ou code postal" value="${esc(findF.q)}" autocomplete="off">
   <div class="chips">${["Tout","Magasins","Web"].map(k => `<button class="chip" data-act="findOu" data-k="${k}" aria-pressed="${findF.ou === k}">${k}</button>`).join("")}</div>
     <select id="findType" aria-label="Type de produit"><option value="">Tous types de produits</option>${FIND_TYPES.map(t => `<option ${findF.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
@@ -1817,7 +1818,7 @@ function openFindPhotos(id){
 /* trouvailles signalées depuis cet appareil : jeton de modification remis par le service */
 const MINE_KEY = "phecompte.mesTrouvailles";
 const myFinds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "{}"); } catch(e){ return {}; } };
-function openFindNew(edit){
+function openFindNew(edit, pre){
   const scan = "BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
   let ou = edit && edit.ou === "web" ? "web" : "magasin", fromOff = false;
   sheet(edit ? "Modifier ma trouvaille" : "Signaler une trouvaille", `
@@ -1844,7 +1845,9 @@ function openFindNew(edit){
       const $ = id => b.querySelector("#" + id), set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(v) : v; };
       if (edit){ set("nEan", edit.ean); set("nProd", edit.product); set("nBrand", edit.brand); if (edit.type) $("nType").value = edit.type; set("nProt", edit.prot); set("nKcal", edit.kcal); set("nWeight", edit.weight_g);
         set("nStore", edit.store); set("nCity", edit.city); set("nCp", edit.cp); set("nUrl", edit.url); set("nPrice", edit.price); set("nNote", edit.note); $("nTs").remove(); }
+      if (pre){ set("nProd", pre.product); set("nBrand", pre.brand); set("nProt", pre.prot); set("nKcal", pre.kcal); set("nStore", pre.store); }
       const nBox = b.querySelector("[data-compobox]"); bindCompo(nBox);
+      if (pre && pre.compo) setCompo(nBox, pre.compo);
       const photos = []; bindPhotos(b, photos);
       b.querySelectorAll("[data-ou]").forEach(x => x.addEventListener("click", () => { ou = x.dataset.ou; b.querySelectorAll("[data-ou]").forEach(y => y.setAttribute("aria-pressed", y.dataset.ou === ou)); $("nMag").hidden = ou !== "magasin"; $("nWeb").hidden = ou !== "web"; }));
       $("nCata").addEventListener("change", () => { const f = FOOD.get($("nCata").value); if (!f) return; set("nProd", f.n); set("nBrand", f.marque); set("nProt", f.prot); set("nKcal", f.kcal); $("nType").value = CAT_TO_TYPE[f.cat] || "Autre"; });
@@ -2040,6 +2043,7 @@ function viewProfil(p){
     <a class="btn block" href="guide-parents.html" target="_blank" rel="noopener">Guide pour les parents</a>
     <a class="btn block" href="guide.html" target="_blank" rel="noopener">Guide complet</a>
     <a class="btn block" href="aliments.html" target="_blank" rel="noopener">Consulter la base d'aliments et recettes</a>
+    <a class="btn block" href="produits.html">Produits en magasin à 4 g de protéines ou moins</a>
     <p class="small muted" style="margin:0">© 2025-2026 Sylvain Hazera, tous droits réservés (<a href="https://github.com/sylvain-hazera/PheCompte/blob/main/LICENSE" target="_blank" rel="noopener">licence</a>) · <a href="confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a> · Liens utiles : <a href="https://www.sfeim.org" target="_blank" rel="noopener">sfeim.org</a> · <a href="https://www.phenylcetonurie.org" target="_blank" rel="noopener">phenylcetonurie.org</a></p>
   </section>
   ${db.profiles.length > 1 ? `<button class="btn danger block" data-act="delProfile">Supprimer le profil de ${esc(p.prenom)}</button>` : ""}`;
@@ -2508,6 +2512,25 @@ document.addEventListener("change", e => {
 });
 if (driveAvailable()) driveCatchRedirect();
 route();
+/* produits venant de la page produits.html (même site) : ajout à Mes aliments ou trouvaille pré-remplie */
+function incoming(){
+  let imp = null, pre = null;
+  try { imp = JSON.parse(localStorage.getItem("phecompte.import") || "null"); pre = JSON.parse(localStorage.getItem("phecompte.prefillFind") || "null"); localStorage.removeItem("phecompte.import"); localStorage.removeItem("phecompte.prefillFind"); } catch(e){}
+  if (pre && typeof pre === "object"){ if (ui.tab !== "trouvailles") location.hash = "trouvailles"; setTimeout(() => openFindNew(null, pre), 50); return; }
+  if (!imp || typeof imp !== "object" || typeof imp.n !== "string") return;
+  const p = P(), prot = Number(imp.prot), name = imp.n.slice(0, 80);
+  if (rg(p).id !== "phe"){ toast("Profil lysine : ajoutez ce produit avec sa lysine pour 100 g (Ajouter → Emballés)."); return; }
+  if (!(prot >= 0 && prot <= 12)){ toast("Valeur de protéines invalide : produit non ajouté."); return; }
+  if (p.custom.some(c => !c.hidden && foldN(c.n) === foldN(name))){ toast("Déjà dans Mes aliments : " + name); return; }
+  const compo = imp.compo && typeof imp.compo === "object" ? {lait:!!imp.compo.lait, cereales:!!imp.compo.cereales, pdt:!!imp.compo.pdt, pdt_seule:!!imp.compo.pdt && !!imp.compo.pdt_seule} : null, lait = compoLait(compo);
+  const w = prot > 0 ? Math.round(100 * (lait ? 200 / (5 * prot) : prot < 0.8 ? 200 / (3.2 * prot) : 200 / (3.8 * prot))) / 100 : null;
+  const c = {ref:"c" + uid(), n:name, w, c:"C", lait, prot, ...(compo ? {compo} : {})};
+  if (imp.kcal != null && Number(imp.kcal) >= 0 && Number(imp.kcal) <= 900) c.kcal = Math.round(Number(imp.kcal) * 10) / 10;
+  if (typeof imp.findId === "string" && /^[a-f0-9]{12}$/.test(imp.findId)) c.findId = imp.findId;
+  p.custom.push(c); save(); render(); toast("Ajouté à Mes aliments : " + name);
+}
+incoming();
+window.addEventListener("pageshow", e => { if (e.persisted) incoming(); });
 loadCommunity();
 if (driveAvailable()){
   if (ui.driveJustOn){ ui.driveJustOn = false; toast("Synchronisation activée"); }

@@ -51,3 +51,8 @@ CREATE TABLE IF NOT EXISTS corrections (id TEXT PRIMARY KEY, find_id TEXT NOT NU
 -- photos de l'emballage d'une trouvaille (JPEG réduit sur le téléphone, sans métadonnées ; statut : attente | validee)
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, find_id TEXT NOT NULL, created TEXT NOT NULL, statut TEXT NOT NULL DEFAULT 'attente', data TEXT NOT NULL, ip_hash TEXT);
 CREATE INDEX IF NOT EXISTS photos_find ON photos (find_id, statut);
+-- catalogue grande distribution (page produits.html) : corrections et photos proposées sans compte, appliquées après vérification
+CREATE TABLE IF NOT EXISTS prod_corr (id TEXT PRIMARY KEY, pid TEXT NOT NULL, label TEXT, created TEXT NOT NULL, prot REAL, kcal REAL, compo TEXT, note TEXT, statut TEXT NOT NULL DEFAULT 'attente', ip_hash TEXT);
+CREATE INDEX IF NOT EXISTS prod_corr_statut ON prod_corr (statut, created);
+CREATE TABLE IF NOT EXISTS prod_photos (id TEXT PRIMARY KEY, pid TEXT NOT NULL, label TEXT, created TEXT NOT NULL, statut TEXT NOT NULL DEFAULT 'attente', data TEXT NOT NULL, ip_hash TEXT);
+CREATE INDEX IF NOT EXISTS prod_photos_pid ON prod_photos (pid, statut);

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Produits en magasin PhéCompte</title>
+<meta name="description" content="Produits vendus en grande distribution à 4 g de protéines ou moins pour 100 g, avec le calcul des parts de phénylalanine.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Mise en page : une colonne large (1280 px max) ; filtres généraux en haut, filtres de colonne sous l'en-tête du tableau ; fiche produit en panneau. */
+:root{
+  --bg:#f3f6f8; --surface:#fff; --surface-2:#e9eff2; --ink:#12232e; --muted:#566b78; --line:#d6e0e5;
+  --accent:#0d7a70; --accent-ink:#fff; --accent-soft:#d5efeb; --low:#2b9a57; --mid:#b86f0e; --high:#cf3f39;
+  --f-display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --f-body:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c161c; --surface:#14222b; --surface-2:#1b2c36; --ink:#e6eef2; --muted:#93a8b4; --line:#253a46;
+  --accent:#3cbcae; --accent-ink:#06201d; --accent-soft:#163a37; --low:#4cc47e; --mid:#f0a845; --high:#f06a62; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c161c; --surface:#14222b; --surface-2:#1b2c36; --ink:#e6eef2; --muted:#93a8b4; --line:#253a46;
+  --accent:#3cbcae; --accent-ink:#06201d; --accent-soft:#163a37; --low:#4cc47e; --mid:#f0a845; --high:#f06a62; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px;display:grid;gap:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(1.5rem,4vw,2.2rem);font-weight:800}
+h2{font-size:1.2rem}
+p{margin:0;max-width:80ch}
+.muted{color:var(--muted)}.small{font-size:.86rem}
+a{color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;min-width:0}
+input,select,textarea,button{font:inherit;color:inherit}
+input[type=search],input[type=text],input[type=number],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;min-height:40px;min-width:0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:inherit}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px;font-weight:600;font-size:.88rem;cursor:pointer;min-height:36px}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip small{font-weight:500;opacity:.75}
+label.ck{display:inline-flex;gap:6px;align-items:center;font-size:.9rem;cursor:pointer}
+label.ck input{width:18px;height:18px;accent-color:var(--accent)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 9px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+thead tr.h th{border-top:0;background:var(--surface-2);font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap;position:sticky;top:0}
+thead tr.flt th{background:var(--surface-2);padding:4px 6px 8px;border-top:0}
+thead tr.flt input,thead tr.flt select{width:100%;min-width:72px;min-height:34px;padding:4px 6px;font-size:.84rem;border-radius:8px}
+thead tr.flt .mm{display:flex;gap:4px}
+thead tr.flt .mm input{width:58px}
+th button{all:unset;cursor:pointer}
+th button::after{content:" ↕";opacity:.4}
+th[aria-sort=ascending] button::after{content:" ↑";opacity:1}
+th[aria-sort=descending] button::after{content:" ↓";opacity:1}
+td.n,th.n{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+td.name{font-weight:600;min-width:220px}
+td.name .s{display:block;font-weight:400;font-size:.8rem;color:var(--muted)}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.tag.avec{background:color-mix(in srgb,var(--mid) 18%,transparent);color:var(--mid)}
+.tag.sans{background:color-mix(in srgb,var(--low) 16%,transparent);color:var(--low)}
+.tag.corr{background:var(--accent-soft);color:var(--accent)}
+.yes{color:var(--mid);font-weight:700}
+.more{display:flex;justify-content:center;padding:12px}
+.scrim{position:fixed;inset:0;background:rgb(0 0 0 / .45);z-index:40;display:flex;justify-content:flex-end}
+.panel{background:var(--bg);width:min(560px,100%);height:100%;overflow-y:auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 32px 16px;display:grid;gap:14px;align-content:start}
+.panel-h{display:flex;gap:10px;align-items:flex-start}
+.panel-h h2{flex:1}
+.x{border:0;background:var(--surface-2);border-radius:10px;width:40px;height:40px;cursor:pointer;font-size:1.2rem;flex:none}
+.big{font:800 1.8rem var(--f-display)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--surface-2);border-radius:12px;padding:10px}
+.stat b{display:block;font:800 1.25rem var(--f-display);font-variant-numeric:tabular-nums}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.thumbs img{width:100%;border-radius:12px;background:var(--line)}
+.err{color:var(--high);font-size:.88rem;font-weight:600}
+.ok{color:var(--low);font-size:.88rem;font-weight:600}
+.f{display:grid;gap:4px;font-size:.88rem;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>.f{flex:1 1 120px}
+details summary{cursor:pointer;font-weight:700}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;z-index:60;max-width:calc(100% - 32px)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <div class="small muted"><a href="index.html">← Retour à l'application PhéCompte</a></div>
+    <h1>Produits en magasin à 4 g de protéines ou moins</h1>
+    <p class="muted">Produits relevés sur les sites des enseignes, avec le calcul des parts de phénylalanine, plus les trouvailles partagées par les familles. Touchez une ligne pour voir le détail, ajouter une photo ou corriger une valeur, sans compte.</p>
+  </header>
+
+  <section class="card" id="stats"></section>
+
+  <section class="card">
+    <div class="bar"><input type="search" id="q" placeholder="Rechercher un produit, un rayon, une marque…" style="flex:1 1 260px" autocomplete="off"><button class="btn" id="reset" type="button">Tout effacer</button></div>
+    <div class="small muted" style="font-weight:600">Enseignes</div>
+    <div class="chips" id="shops"></div>
+    <div class="chips" id="presets"></div>
+    <div class="bar">
+      <label class="ck"><input type="checkbox" id="hideNat" checked> Masquer les fruits et légumes nature</label>
+      <label class="ck"><input type="checkbox" id="hideComp"> Masquer les composants (sauce, garniture…)</label>
+      <label class="ck"><input type="checkbox" id="onlyPhoto"> Avec photo</label>
+    </div>
+  </section>
+
+  <div class="small" id="count" aria-live="polite"></div>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr class="h" id="th"></tr>
+        <tr class="flt" id="tf"></tr>
+      </thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="more" id="more" hidden><button class="btn" id="moreB" type="button">Afficher plus</button></div>
+  </div>
+
+  <section class="card small">
+    <h2>Comment lire ce tableau</h2>
+    <p><b>1 part = 20 mg de phénylalanine (Phé).</b> Pour un produit du commerce, la Phé est estimée à partir des protéines de l'étiquette : avec lait, céréales ou pommes de terre seules, 50 mg de Phé par gramme de protéines ; sinon 32 mg (moins de 0,8 g de protéines pour 100 g) ou 38 mg. Méthode de l'application aPhetit.</p>
+    <p><b>Lait, céréales, pomme de terre</b> sont repérés automatiquement dans la liste d'ingrédients (les traces possibles ne comptent pas). Vérifiez sur l'emballage : la composition change le calcul.</p>
+    <p><b>Fruits et légumes nature :</b> utilisez les listes SFEIM de l'application, pas le calcul par les protéines. Ils sont masqués par défaut.</p>
+    <p><b>« &lt; 0,5 g »</b> sur l'étiquette est compté 0,25 g. Les produits hypoprotéinés AGEPS ne comptent pas de parts et ne figurent pas ici.</p>
+    <p class="muted">Valeurs relevées sur les sites des enseignes à la date indiquée ; elles peuvent changer. Corrections et photos proposées par les familles : appliquées après vérification. Pour un profil lysine, les parts ne peuvent pas être calculées à partir des protéines. Outil indicatif, qui ne remplace pas l'avis de l'équipe médicale.</p>
+  </section>
+</div>
+<div id="panelRoot"></div>
+<div id="toastRoot"></div>
+<script>
+const API = "https://phecompte-api.sylvain-hazera.workers.dev";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fold = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const fmt = (n, d = 2) => n == null || isNaN(n) ? "" : Number(n).toLocaleString("fr-FR", {maximumFractionDigits:d});
+const parseNum = s => { const v = parseFloat(String(s ?? "").replace(",", ".").trim()); return isNaN(v) ? NaN : v; };
+const $ = id => document.getElementById(id);
+function toast(m){ $("toastRoot").innerHTML = `<div class="toast" role="status">${esc(m)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => $("toastRoot").innerHTML = "", 3000); }
+async function api(path, opts){
+  const r = await fetch(API + path, {...opts, headers:{"Content-Type":"application/json"}});
+  const d = await r.json().catch(() => ({ok:false, error:"Réponse illisible du service."}));
+  if (!r.ok || !d.ok) throw new Error(d.error || "Le service n'a pas répondu.");
+  return d;
+}
+/* règle des produits du commerce : mg de Phé par g de protéines */
+const mgPerG = (prot, avec) => avec ? 50 : prot < 0.8 ? 32 : 38;
+const partW = (prot, avec) => prot > 0 ? 2000 / (prot * mgPerG(prot, avec)) : null;
+
+let DATA = null, EX = {corr:{}, photos:{}}, FINDS = [], ROWS = [], SHOPS = {}, shown = 200;
+const st = {q:"", shops:new Set(), hideNat:true, hideComp:false, onlyPhoto:false, sort:"prot", dir:1, col:{}};
+const COLS = [
+  {k:"shop", l:"Enseigne", t:"sel"},
+  {k:"name", l:"Produit", t:"txt"},
+  {k:"rayon", l:"Rayon", t:"txt"},
+  {k:"prot", l:"Prot. /100 g", t:"num", n:true},
+  {k:"kcal", l:"kcal /100 g", t:"num", n:true},
+  {k:"w", l:"1 part =", t:"num", n:true},
+  {k:"rule", l:"Calcul", t:"opt", o:[["", "Tous"], ["avec", "Avec lait/céréales"], ["sans", "Sans"]]},
+  {k:"lait", l:"Lait", t:"yn"},
+  {k:"cer", l:"Céréales", t:"yn"},
+  {k:"pdt", l:"P. de terre", t:"yn"},
+  {k:"ph", l:"Photos", t:"yn", n:true}
+];
+
+function build(){
+  const rows = [];
+  for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url] of (DATA ? DATA.p : [])){
+    const c = EX.corr[id] || {}, cp = c.compo;
+    const lait = cp ? !!cp.lait : !!(fl & 1), cer = cp ? !!cp.cereales : !!(fl & 2), pdt = cp ? !!cp.pdt : !!(fl & 4), pdtS = cp ? !!cp.pdt_seule : false;
+    const prot = c.prot != null ? c.prot : prot0, kcal = c.kcal != null ? c.kcal : kcal0, avec = lait || cer || (pdt && pdtS);
+    rows.push({id, src:"gms", shop, shopName:SHOPS[shop] ? SHOPS[shop].nom : shop, name, rayon, prot, ptxt:c.prot != null ? fmt(c.prot) + " g" : ptxt, kcal, lait, cer, pdt, avec, rule:avec ? "avec" : "sans",
+      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), url, ph:(EX.photos[id] || []).length, photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date});
+  }
+  for (const x of FINDS){
+    const cp = x.compo || {}, avec = !!(cp.lait || cp.cereales || (cp.pdt && cp.pdt_seule));
+    if (x.prot > 4) continue;
+    rows.push({id:x.id, src:"find", shop:"trouvailles", shopName:"Trouvailles des familles", name:x.product + (x.brand ? " (" + x.brand + ")" : ""), rayon:(x.type || "") + (x.ou === "web" ? " · sur le web" : " · " + [x.store, x.city].filter(Boolean).join(", ")),
+      prot:x.prot, ptxt:fmt(x.prot) + " g", kcal:x.kcal, lait:!!cp.lait, cer:!!cp.cereales, pdt:!!cp.pdt, avec, rule:avec ? "avec" : "sans", w:partW(x.prot, avec), nat:false, comp:false, known:!!x.compo,
+      url:x.ou === "web" ? x.url : "", ph:(x.photos || []).length, photos:x.photos || [], find:x});
+  }
+  ROWS = rows;
+}
+function filtered(){
+  const q = fold(st.q).split(/\s+/).filter(Boolean), C = st.col;
+  const num = (v, mm) => { const lo = parseNum(mm && mm[0]), hi = parseNum(mm && mm[1]); if (!isNaN(lo) && !(v != null && v >= lo)) return false; if (!isNaN(hi) && !(v != null && v <= hi)) return false; return true; };
+  const yn = (v, f) => !f || (f === "oui" ? v : !v);
+  const out = ROWS.filter(r => (!st.shops.size || st.shops.has(r.shop)) && !(st.hideNat && r.nat) && !(st.hideComp && r.comp) && !(st.onlyPhoto && !r.ph)
+    && (!q.length || q.every(w => fold(r.name + " " + r.rayon + " " + r.shopName).includes(w)))
+    && (!C.shop || r.shop === C.shop) && (!C.name || fold(r.name).includes(fold(C.name))) && (!C.rayon || fold(r.rayon).includes(fold(C.rayon)))
+    && num(r.prot, C.prot) && num(r.kcal, C.kcal) && num(r.w, C.w) && (!C.rule || r.rule === C.rule)
+    && yn(r.lait, C.lait) && yn(r.cer, C.cer) && yn(r.pdt, C.pdt) && yn(r.ph, C.ph));
+  const k = st.sort, d = st.dir;
+  out.sort((a, b) => { const x = a[k], y = b[k];
+    if (typeof x === "string" || typeof y === "string") return d * String(x ?? "").localeCompare(String(y ?? ""), "fr", {sensitivity:"base"});
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return d * ((+x) - (+y)) || a.name.localeCompare(b.name, "fr"); });
+  return out;
+}
+function drawHead(){
+  $("th").innerHTML = COLS.map(c => `<th class="${c.n ? "n" : ""}" aria-sort="${st.sort === c.k ? (st.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${c.k}">${c.l}</button></th>`).join("");
+  const shopOpts = [["", "Toutes"], ...Object.entries(SHOPS).map(([k, v]) => [k, v.nom]), ...(FINDS.length ? [["trouvailles", "Trouvailles des familles"]] : [])];
+  $("tf").innerHTML = COLS.map(c => {
+    const v = st.col[c.k];
+    if (c.t === "sel") return `<th><select data-col="${c.k}" aria-label="Filtrer : ${c.l}">${shopOpts.map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></th>`;
+    if (c.t === "txt") return `<th><input type="text" data-col="${c.k}" value="${esc(v || "")}" placeholder="Contient…" aria-label="Filtrer : ${c.l}"></th>`;
+    if (c.t === "num") return `<th><div class="mm"><input type="text" inputmode="decimal" data-col="${c.k}" data-i="0" value="${esc(v ? v[0] : "")}" placeholder="min" aria-label="${c.l} minimum"><input type="text" inputmode="decimal" data-col="${c.k}" data-i="1" value="${esc(v ? v[1] : "")}" placeholder="max" aria-label="${c.l} maximum"></div></th>`;
+    if (c.t === "opt") return `<th><select data-col="${c.k}" aria-label="Filtrer : ${c.l}">${c.o.map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}</select></th>`;
+    return `<th><select data-col="${c.k}" aria-label="Filtrer : ${c.l}"><option value="">Tous</option><option value="oui" ${v === "oui" ? "selected" : ""}>Oui</option><option value="non" ${v === "non" ? "selected" : ""}>Non</option></select></th>`;
+  }).join("");
+}
+function drawShops(){
+  const n = {}; for (const r of ROWS) n[r.shop] = (n[r.shop] || 0) + 1;
+  const list = [...Object.entries(SHOPS).map(([k, v]) => [k, v.nom]), ...(FINDS.length ? [["trouvailles", "Trouvailles des familles"]] : [])];
+  $("shops").innerHTML = list.map(([k, l]) => `<button class="chip" type="button" data-shop="${k}" aria-pressed="${st.shops.has(k)}">${esc(l)} <small>${n[k] || 0}</small></button>`).join("");
+  $("presets").innerHTML = [["", "Toutes protéines"], ["0.5", "≤ 0,5 g"], ["1", "≤ 1 g"], ["2", "≤ 2 g"]].map(([v, l]) => `<button class="chip" type="button" data-pmax="${v}" aria-pressed="${(st.col.prot ? st.col.prot[1] || "" : "") === v}">${l}</button>`).join("");
+  const s = DATA ? Object.values(DATA.magasins) : [];
+  $("stats").innerHTML = `<div class="grid3"><div class="stat"><b>${fmt(ROWS.filter(r => r.src === "gms").length, 0)}</b><span class="small muted">produits à 4 g ou moins</span></div><div class="stat"><b>${s.length}</b><span class="small muted">enseigne${s.length > 1 ? "s" : ""} relevée${s.length > 1 ? "s" : ""}</span></div><div class="stat"><b>${FINDS.length}</b><span class="small muted">trouvailles des familles</span></div></div>
+    <div class="small muted">${s.map(x => `${esc(x.nom)} : relevé du ${new Date(x.date + "T12:00").toLocaleDateString("fr-FR")}`).join(" · ")}</div>`;
+}
+const yn = v => v ? `<span class="yes">oui</span>` : "";
+function drawBody(){
+  const list = filtered();
+  $("count").textContent = `${fmt(list.length, 0)} produit${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
+  $("tb").innerHTML = list.slice(0, shown).map(r => `<tr data-id="${esc(r.id)}" tabindex="0">
+    <td>${esc(r.shopName)}</td>
+    <td class="name">${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}</td>
+    <td class="small">${esc(r.rayon)}</td>
+    <td class="n">${esc(r.ptxt || fmt(r.prot))}</td>
+    <td class="n">${fmt(r.kcal, 0)}</td>
+    <td class="n">${r.nat ? `<span class="small muted">liste SFEIM</span>` : r.w ? fmt(Math.round(r.w), 0) + " g" : "aucune"}</td>
+    <td><span class="tag ${r.rule}">${r.avec ? "avec lait/céréales" : "sans"}</span>${r.known ? "" : ` <span class="tag" title="Ingrédients non disponibles">?</span>`}</td>
+    <td>${yn(r.lait)}</td><td>${yn(r.cer)}</td><td>${yn(r.pdt)}</td>
+    <td class="n">${r.ph ? "📷 " + r.ph : ""}</td></tr>`).join("") || `<tr><td colspan="${COLS.length}" class="muted" style="text-align:center;padding:24px">Aucun produit ne correspond aux filtres.</td></tr>`;
+  $("more").hidden = list.length <= shown; $("moreB").textContent = `Afficher plus (${fmt(list.length - shown, 0)} restants)`;
+}
+function redraw(head){ if (head) drawHead(); drawShops(); drawBody(); }
+
+/* photos : réduites dans le navigateur (1280 px, JPEG) ; le passage par le canvas retire les métadonnées */
+async function shrinkPhoto(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Image illisible")); i.src = url; });
+    const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.8, d = c.toDataURL("image/jpeg", q);
+    while (d.length > 450000 && q > 0.35){ q -= 0.1; d = c.toDataURL("image/jpeg", q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+const compoBox = r => `<fieldset style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;margin:0"><legend class="small" style="padding:0 4px;font-weight:700">Composition (d'après l'emballage)</legend>
+  ${[["lait", "Contient du lait (lait, beurre, crème, fromage…)", r.lait], ["cereales", "Contient des céréales (blé, riz, semoule, farine…)", r.cer], ["pdt", "Contient de la pomme de terre", r.pdt], ["pdt_seule", "Pommes de terre seules, sans autres légumes", false]].map(([k, l, v]) => `<label class="ck"><input type="checkbox" data-c="${k}" ${v ? "checked" : ""}> ${l}</label>`).join("")}</fieldset>`;
+function openPanel(id){
+  const r = ROWS.find(x => x.id === id); if (!r) return;
+  const photos = [], f = r.find;
+  $("panelRoot").innerHTML = `<div class="scrim" id="scrim"><aside class="panel" role="dialog" aria-modal="true" aria-label="${esc(r.name)}">
+    <div class="panel-h"><h2>${esc(r.name)}</h2><button class="x" id="pClose" aria-label="Fermer">✕</button></div>
+    <div class="small muted">${esc(r.shopName)} · ${esc(r.rayon)}${r.corr ? ` · <b>valeurs corrigées par une famille</b>` : ""}</div>
+    <div class="card"><div class="small muted" style="font-weight:600">1 part de Phé =</div><div class="big">${r.nat ? "liste SFEIM" : r.w ? fmt(r.w, 0) + " g" : "aucune part"}</div>
+      <div class="grid3"><div class="stat"><b>${esc(r.ptxt || fmt(r.prot))}</b><span class="small muted">protéines /100 g</span></div><div class="stat"><b>${r.kcal != null ? fmt(r.kcal, 0) : "–"}</b><span class="small muted">kcal /100 g</span></div><div class="stat"><b>${r.prot ? fmt(r.prot * mgPerG(r.prot, r.avec), 0) : 0}</b><span class="small muted">mg de Phé /100 g</span></div></div>
+      <div class="small">Calcul ${r.avec ? "avec lait ou céréales (50 mg de Phé par g de protéines)" : `sans lait ni céréales (${mgPerG(r.prot, false)} mg de Phé par g de protéines)`}. ${r.known ? "" : "Ingrédients non disponibles : vérifiez la composition sur l'emballage."}</div>
+      ${r.nat ? `<div class="small"><b>Fruit ou légume nature :</b> comptez-le avec les listes SFEIM de l'application.</div>` : ""}
+      <div class="row"><label class="f" style="flex:1 1 140px">Quantité (g)<input type="text" inputmode="decimal" id="pQty" placeholder="Ex. : 150"></label><div id="pQtyR" style="flex:2 1 200px;font-weight:700;padding-bottom:8px"></div></div>
+      ${r.url ? `<a class="small" href="${esc(r.url)}" target="_blank" rel="noopener nofollow">Voir la fiche sur le site ${r.src === "find" ? "" : "de l'enseigne"} ↗</a>` : ""}
+    </div>
+    <div class="bar"><button class="btn primary" id="pMine" type="button">Ajouter à Mes aliments</button>${r.src === "gms" ? `<button class="btn" id="pFind" type="button">Je l'ai trouvé en magasin</button>` : `<a class="btn" href="index.html#trouvailles">Voir dans les Trouvailles</a>`}</div>
+    <section class="card"><h3>Photos de l'emballage</h3>
+      <div class="thumbs">${r.photos.length ? r.photos.map(p => `<img src="${API}/photos/${esc(p)}.jpg" alt="Emballage : ${esc(r.name)}" loading="lazy">`).join("") : `<span class="small muted">Pas encore de photo.</span>`}</div>
+      <div class="thumbs" id="pNew"></div>
+      <label class="btn" style="justify-self:start;cursor:pointer">📷 Ajouter une photo<input type="file" accept="image/*" multiple id="pFile" hidden></label>
+      <div class="small muted">Seulement l'emballage : face avant, valeurs nutritionnelles, ingrédients. Pas de personne ni d'étiquette avec un nom. Visible après vérification.</div>
+      <div id="pPhMsg"></div><button class="btn primary" id="pPhSend" type="button" hidden>Envoyer les photos</button></section>
+    <section class="card"><details${r.src === "find" ? "" : ""}><summary>Corriger une valeur (sans compte)</summary>
+      <div style="display:grid;gap:10px;margin-top:10px">
+        <p class="small muted">Indiquez les valeurs lues sur l'emballage. Elles seront appliquées après vérification.</p>
+        <div class="row"><label class="f">Protéines /100 g<input type="text" inputmode="decimal" id="cProt" placeholder="${esc(fmt(r.prot))}"></label><label class="f">kcal /100 g<input type="text" inputmode="decimal" id="cKcal" placeholder="${esc(fmt(r.kcal, 0))}"></label></div>
+        ${r.src === "gms" ? `<label class="ck"><input type="checkbox" id="cCompoOn"> La composition est différente</label><div id="cCompo" hidden>${compoBox(r)}</div>` : ""}
+        <label class="f">Remarque (facultatif)<input type="text" id="cNote" maxlength="200" placeholder="Ex. : nouvelle recette, valeur lue sur le paquet"></label>
+        <div id="cMsg"></div><button class="btn primary" id="cSend" type="button">Envoyer la correction</button></div></details></section>
+  </aside></div>`;
+  const close = () => { $("panelRoot").innerHTML = ""; };
+  $("pClose").onclick = close; $("scrim").onclick = e => { if (e.target.id === "scrim") close(); };
+  $("pQty").oninput = () => { const g = parseNum($("pQty").value); $("pQtyR").textContent = isNaN(g) || g <= 0 || r.nat ? "" : r.w ? `${fmt(Math.round(g / r.w * 10) / 10, 1)} part${g / r.w >= 2 ? "s" : ""}${r.kcal != null ? " · " + fmt(g * r.kcal / 100, 0) + " kcal" : ""}` : "0 part"; };
+  $("pMine").onclick = () => {
+    const item = {n:r.name + (r.src === "gms" ? " (" + r.shopName + ")" : ""), prot:r.prot, kcal:r.kcal, compo:{lait:r.lait, cereales:r.cer, pdt:r.pdt, pdt_seule:false}, ...(r.src === "find" ? {findId:r.id} : {})};
+    try { localStorage.setItem("phecompte.import", JSON.stringify(item)); } catch(e){ toast("Impossible d'enregistrer : stockage du navigateur bloqué."); return; }
+    location.href = "index.html#repas";
+  };
+  if ($("pFind")) $("pFind").onclick = () => {
+    const item = {product:r.name, brand:r.shopName, prot:r.prot, kcal:r.kcal, store:r.shopName, compo:{lait:r.lait, cereales:r.cer, pdt:r.pdt, pdt_seule:false}};
+    try { localStorage.setItem("phecompte.prefillFind", JSON.stringify(item)); } catch(e){ toast("Impossible d'enregistrer : stockage du navigateur bloqué."); return; }
+    location.href = "index.html#trouvailles";
+  };
+  const drawNew = () => { $("pNew").innerHTML = photos.map((d, i) => `<span style="position:relative"><img src="${d}" alt="Nouvelle photo ${i + 1}" style="width:80px;height:80px;object-fit:cover"><button type="button" data-del="${i}" class="x" style="position:absolute;top:-6px;right:-6px;width:26px;height:26px;font-size:.8rem" aria-label="Retirer">✕</button></span>`).join(""); $("pPhSend").hidden = !photos.length; };
+  $("pNew").onclick = e => { const b = e.target.closest("[data-del]"); if (b){ photos.splice(+b.dataset.del, 1); drawNew(); } };
+  $("pFile").onchange = async () => { $("pPhMsg").innerHTML = ""; for (const fl of [...$("pFile").files]){ if (photos.length >= 3){ $("pPhMsg").innerHTML = `<div class="err">3 photos au plus par envoi.</div>`; break; } try { photos.push(await shrinkPhoto(fl)); } catch(e){ $("pPhMsg").innerHTML = `<div class="err">Une image n'a pas pu être lue.</div>`; } } $("pFile").value = ""; drawNew(); };
+  $("pPhSend").onclick = async () => {
+    const b = $("pPhSend"); b.disabled = true; b.textContent = "Envoi…"; let ok = 0, err = "";
+    for (const d of photos){ try { await api(r.src === "find" ? `/trouvailles/${r.id}/photos` : `/produits/${r.id}/photos`, {method:"POST", body:JSON.stringify({data:d, label:r.shopName + " · " + r.name})}); ok++; } catch(e){ err = e.message; } }
+    photos.length = 0; drawNew(); b.disabled = false; b.textContent = "Envoyer les photos";
+    $("pPhMsg").innerHTML = ok ? `<div class="ok">Merci ! ${ok > 1 ? ok + " photos envoyées" : "Photo envoyée"} : visible${ok > 1 ? "s" : ""} après vérification.</div>` : `<div class="err">${esc(err)}</div>`;
+  };
+  if ($("cCompoOn")) $("cCompoOn").onchange = () => { $("cCompo").hidden = !$("cCompoOn").checked; };
+  $("cSend").onclick = async () => {
+    const prot = $("cProt").value.trim(), kcal = $("cKcal").value.trim(), msg = $("cMsg"), note = $("cNote").value.trim();
+    const body = {label:r.shopName + " · " + r.name, note};
+    if (prot){ const v = parseNum(prot); if (isNaN(v) || v < 0 || v > 100){ msg.innerHTML = `<div class="err">Protéines : nombre entre 0 et 100.</div>`; return; } body.prot = v; }
+    if (kcal){ const v = parseNum(kcal); if (isNaN(v) || v < 0 || v > 900){ msg.innerHTML = `<div class="err">Calories : nombre entre 0 et 900.</div>`; return; } body.kcal = v; }
+    if ($("cCompoOn") && $("cCompoOn").checked){ body.compo = {}; $("cCompo").querySelectorAll("[data-c]").forEach(x => body.compo[x.dataset.c] = x.checked); }
+    if (r.src === "find" && body.prot == null){ msg.innerHTML = `<div class="err">Indiquez les protéines pour 100 g.</div>`; return; }
+    if (body.prot == null && body.kcal == null && !body.compo){ msg.innerHTML = `<div class="err">Indiquez au moins une valeur à corriger.</div>`; return; }
+    const b = $("cSend"); b.disabled = true; b.textContent = "Envoi…";
+    try { await api(r.src === "find" ? `/trouvailles/${r.id}/correction` : `/produits/${r.id}/correction`, {method:"POST", body:JSON.stringify(body)}); msg.innerHTML = `<div class="ok">Merci ! La correction sera appliquée après vérification.</div>`; b.textContent = "Envoyée"; }
+    catch(e){ msg.innerHTML = `<div class="err">${esc(e.message)}</div>`; b.disabled = false; b.textContent = "Envoyer la correction"; }
+  };
+  $("pClose").focus();
+}
+
+/* événements */
+let tQ;
+$("q").oninput = () => { clearTimeout(tQ); tQ = setTimeout(() => { st.q = $("q").value; shown = 200; drawBody(); }, 150); };
+$("hideNat").onchange = () => { st.hideNat = $("hideNat").checked; shown = 200; drawBody(); };
+$("hideComp").onchange = () => { st.hideComp = $("hideComp").checked; shown = 200; drawBody(); };
+$("onlyPhoto").onchange = () => { st.onlyPhoto = $("onlyPhoto").checked; shown = 200; drawBody(); };
+$("shops").onclick = e => { const b = e.target.closest("[data-shop]"); if (!b) return; const k = b.dataset.shop; st.shops.has(k) ? st.shops.delete(k) : st.shops.add(k); shown = 200; drawShops(); drawBody(); };
+$("presets").onclick = e => { const b = e.target.closest("[data-pmax]"); if (!b) return; st.col.prot = b.dataset.pmax ? ["", b.dataset.pmax] : undefined; shown = 200; redraw(true); };
+$("th").onclick = e => { const b = e.target.closest("[data-sort]"); if (!b) return; const k = b.dataset.sort; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; drawHead(); drawBody(); };
+const onCol = e => { const x = e.target.closest("[data-col]"); if (!x) return; const k = x.dataset.col;
+  if (x.dataset.i != null){ const v = st.col[k] ? [...st.col[k]] : ["", ""]; v[+x.dataset.i] = x.value; st.col[k] = v; } else st.col[k] = x.value;
+  shown = 200; drawBody(); if (k === "prot") drawShops(); };
+$("tf").addEventListener("input", onCol); $("tf").addEventListener("change", onCol);
+$("reset").onclick = () => { st.q = ""; $("q").value = ""; st.shops.clear(); st.col = {}; st.hideNat = true; st.hideComp = false; st.onlyPhoto = false; $("hideNat").checked = true; $("hideComp").checked = false; $("onlyPhoto").checked = false; shown = 200; redraw(true); };
+$("moreB").onclick = () => { shown += 300; drawBody(); };
+$("tb").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr) openPanel(tr.dataset.id); };
+$("tb").onkeydown = e => { if (e.key === "Enter"){ const tr = e.target.closest("tr[data-id]"); if (tr) openPanel(tr.dataset.id); } };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("panelRoot").innerHTML = ""; });
+
+/* chargement : catalogue (fichier du site), puis corrections/photos validées et trouvailles (service) */
+(async () => {
+  $("count").textContent = "Chargement…";
+  try { DATA = await (await fetch("produits-gms.json")).json(); SHOPS = DATA.magasins; } catch(e){ $("count").textContent = "Impossible de charger le catalogue."; }
+  build(); redraw(true);
+  const [ex, fi] = await Promise.allSettled([api("/produits/extras"), api("/trouvailles")]);
+  if (ex.status === "fulfilled") EX = ex.value;
+  if (fi.status === "fulfilled") FINDS = fi.value.trouvailles || [];
+  build(); redraw(true);
+})();
+</script>
+</body>
+</html>

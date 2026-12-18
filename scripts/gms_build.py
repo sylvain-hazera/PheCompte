@@ -1,0 +1,59 @@
+"""Catalogue grande distribution : fusionne les relevés des sites des enseignes (un fichier <enseigne>.jsonl par enseigne,
+une ligne par produit ou composant : url, name, sous, rayon, prot, prot_txt, kcal, ing) et écrit data/produits-gms.json
+(produits à 4 g de protéines ou moins pour 100 g) pour la page produits.html.
+Usage : python3 scripts/gms_build.py <dossier des relevés> [fichier.xlsx]"""
+import json, re, sys, hashlib, unicodedata, datetime, pathlib
+MAX = 4.0
+SHOPS = {"picard":"Picard", "leclerc":"E.Leclerc", "auchan":"Auchan", "biocoop":"Biocoop", "carrefour":"Carrefour", "intermarche":"Intermarché",
+         "u":"Système U", "lidl":"Lidl", "aldi":"Aldi", "monoprix":"Monoprix", "franprix":"Franprix", "casino":"Casino", "cora":"Cora", "netto":"Netto"}
+fold = lambda s: unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower()
+# ingrédients sans protéines qui ne font pas un produit « avec lait ou céréales »
+NOPROT = re.compile(r"farine de (graines? de )?caroube|lait de coco|creme de coco|(sirop de )?glucose(-fructose)?( de (ble|mais))?|dextrose( de (ble|mais))?|maltodextrine( de (ble|mais))?|amidon( modifie)?( de (ble|mais|riz|pomme de terre|tapioca))?|fibres? (de|d') ?\w+")
+LAIT = re.compile(r"\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine|mascarpone|ricotta|mozzarella")
+CER = re.compile(r"\bble\b|\briz\b|avoine|orge|seigle|epeautre|\bmais\b|semoule|farine|cereale|pates\b|biscuit|chapelure|pain\b|boulgour|quinoa")
+PDT = re.compile(r"pommes? de terre")
+FL = re.compile(r"fruits? et legumes|\blegumes\b|\bfruits\b")
+TRANSFO = re.compile(r"cuisin|poel|gratin|puree|soupe|velout|compote|confiture|jus|nectar|sirop|sorbet|glace|chips|tarte|sauce|plat|biscuit|gateau|cake|pizza|quiche|nem|samoussa|beignet|frite|gnocchi|risotto|wok|tajine|curry|lasagne|parmentier|mousse|creme|dessert|smoothie|boisson|soda|eau")
+ALCOOL = re.compile(r"\bvins?\b|champagne|\bbieres?\b|spiritueux|whisky|\brhum\b|vodka|\bgin\b|cidre|liqueur|prosecco|cremant|\baop\b.*(rouge|blanc|rose)|alcool|aperitifs? (anises|a base de vin)|pastis|porto")
+def flags(ing, rayon, name):
+    i = NOPROT.sub(" ", fold(re.split(r"Produit élaboré|Peut contenir|Traces? éventuelles?|peut contenir", ing or "")[0]))
+    lait, cer, pdt = bool(LAIT.search(i)), bool(CER.search(i)), bool(PDT.search(i))
+    nature = bool(FL.search(fold(rayon))) and not TRANSFO.search(fold(name)) and len([x for x in re.split(r"[,;]", i) if x.strip()]) <= 1
+    return lait, cer, pdt, nature, bool(i.strip())
+def main(src, xlsx=None):
+    rows, shops = [], {}
+    for f in sorted(pathlib.Path(src).glob("*.jsonl")):
+        shop = f.stem; seen = set(); n = 0
+        for l in f.open(encoding="utf-8"):
+            r = json.loads(l); p = r.get("prot")
+            if p is None or p > MAX or not r.get("name"): continue
+            if ALCOOL.search(fold((r.get("rayon") or "") + " " + r["name"])): continue
+            key = (r["url"], r.get("sous") or "")
+            if key in seen: continue
+            seen.add(key); n += 1
+            lait, cer, pdt, nature, known = flags(r.get("ing"), r.get("rayon") or "", r["name"])
+            pid = shop + "-" + hashlib.sha1((r["url"] + "#" + (r.get("sous") or "")).encode()).hexdigest()[:10]
+            nm = r["name"].strip() + (" — " + r["sous"].strip() if r.get("sous") else "")
+            fl = lait * 1 | cer * 2 | pdt * 4 | nature * 8 | bool(r.get("sous")) * 16 | known * 32
+            rows.append([pid, shop, nm, (r.get("rayon") or "").strip(), round(p, 2), r.get("prot_txt") or "", r.get("kcal"), fl, r["url"]])
+        shops[shop] = {"nom": SHOPS.get(shop, shop.capitalize()), "n": n, "date": datetime.date.fromtimestamp(f.stat().st_mtime).isoformat()}
+    rows.sort(key=lambda x: (x[1], x[3], x[4], x[2]))
+    out = {"maj": datetime.date.today().isoformat(), "max": MAX, "magasins": shops,
+           "colonnes": ["id", "magasin", "nom", "rayon", "prot", "prot_txt", "kcal", "flags (1 lait, 2 céréales, 4 pomme de terre, 8 fruit/légume nature, 16 composant, 32 ingrédients connus)", "url"], "p": rows}
+    dst = pathlib.Path(__file__).resolve().parent.parent / "data/produits-gms.json"
+    dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(len(rows), "produits ;", {k: v["n"] for k, v in shops.items()})
+    if xlsx:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+        wb = Workbook(); ws = wb.active; ws.title = "Produits ≤ 4 g"
+        ws.append(["Enseigne", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Lien"])
+        for c in ws[1]: c.font = Font(bold=True)
+        for pid, shop, nm, ray, p, pt, k, fl, url in rows:
+            avec = bool(fl & 3); mg = 50 if avec else (32 if p < 0.8 else 38)
+            ws.append([shops[shop]["nom"], nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
+                       "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", url])
+        ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "C2"
+        for col, w in zip("ABCDEFGHIJKLMN", [12, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 60]): ws.column_dimensions[col].width = w
+        wb.save(xlsx)
+if __name__ == "__main__": main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)

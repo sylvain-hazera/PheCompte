@@ -4,6 +4,8 @@ import {ALIMENTS} from "./aliments.js";
 const TYPES = ["Pâtes, riz, semoule", "Pain, biscottes", "Biscuits, gâteaux", "Farines, préparations", "Desserts", "Boissons, substituts de lait", "Plats", "Autre"];
 const LIMITS = {recette: 5, trouvaille: 20, correction: 20, photo: 15};
 const PHOTO_MAX = 600000, PHOTOS_PER_FIND = 6;
+const okPhoto = d => typeof d === "string" && d.length <= PHOTO_MAX && d.startsWith("data:image/jpeg;base64,/9j/") && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(d);
+const PID = /^([a-z0-9]{2,16}-[a-f0-9]{10})$/;
 const today = () => new Date().toISOString().slice(0, 10);
 const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
@@ -107,20 +109,22 @@ async function buildDigest(env){
   const newRec = (await env.DB.prepare("SELECT n FROM recettes WHERE created > ? ORDER BY created").bind(last).all()).results;
   const pending = (await env.DB.prepare("SELECT COUNT(*) AS c FROM recettes WHERE statut = 'attente'").first()).c;
   const corr = (await env.DB.prepare("SELECT COUNT(*) AS c FROM corrections WHERE statut = 'attente' AND created > ?").bind(last).first()).c;
-  const phot = (await env.DB.prepare("SELECT COUNT(*) AS c FROM photos WHERE statut = 'attente' AND created > ?").bind(last).first()).c;
+  const phot = (await env.DB.prepare("SELECT COUNT(*) AS c FROM photos WHERE statut = 'attente' AND created > ?").bind(last).first()).c
+    + (await env.DB.prepare("SELECT COUNT(*) AS c FROM prod_photos WHERE statut = 'attente' AND created > ?").bind(last).first()).c;
+  const pcorr = (await env.DB.prepare("SELECT COUNT(*) AS c FROM prod_corr WHERE statut = 'attente' AND created > ?").bind(last).first()).c;
   const e = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const where = f => f.ou === "web" ? (f.url || "web") : `${f.store}, ${f.city}`;
   const subject = `PhéCompte : ${finds.length} nouvelle${finds.length > 1 ? "s" : ""} trouvaille${finds.length > 1 ? "s" : ""}, ${pending} recette${pending > 1 ? "s" : ""} à valider`;
   const text = [subject, "", finds.length ? "Nouvelles trouvailles :" : "", ...finds.map(f => `- ${f.product}${f.brand ? " (" + f.brand + ")" : ""} : ${where(f)}`),
-    newRec.length ? "\nNouvelles recettes proposées :" : "", ...newRec.map(r => `- ${r.n}`), `\nRecettes en attente de validation : ${pending}`, corr ? `Corrections de valeurs proposées : ${corr}` : "", phot ? `Photos à vérifier : ${phot}` : "", `Modération : ${env.ADMIN_URL}`, `Application : ${env.SITE_URL}`].filter(s => s !== "").join("\n");
+    newRec.length ? "\nNouvelles recettes proposées :" : "", ...newRec.map(r => `- ${r.n}`), `\nRecettes en attente de validation : ${pending}`, corr ? `Corrections de valeurs proposées : ${corr}` : "", phot ? `Photos à vérifier : ${phot}` : "", pcorr ? `Corrections du catalogue des magasins : ${pcorr}` : "", `Modération : ${env.ADMIN_URL}`, `Application : ${env.SITE_URL}`].filter(s => s !== "").join("\n");
   const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;color:#12232e;max-width:560px">
     <h2 style="font-size:18px">PhéCompte : récapitulatif du jour</h2>
     ${finds.length ? `<p><b>${finds.length} nouvelle${finds.length > 1 ? "s" : ""} trouvaille${finds.length > 1 ? "s" : ""}</b></p><ul>${finds.map(f => `<li>${e(f.product)}${f.brand ? " (" + e(f.brand) + ")" : ""} : ${e(where(f))} <span style="color:#667">· ${e(f.prot)} g de protéines/100 g</span></li>`).join("")}</ul>` : ""}
     ${newRec.length ? `<p><b>${newRec.length} nouvelle${newRec.length > 1 ? "s" : ""} recette${newRec.length > 1 ? "s" : ""} proposée${newRec.length > 1 ? "s" : ""}</b></p><ul>${newRec.map(r => `<li>${e(r.n)}</li>`).join("")}</ul>` : ""}
-    <p>Recettes en attente de validation : <b>${pending}</b></p>${corr ? `<p>Corrections de valeurs proposées : <b>${corr}</b></p>` : ""}${phot ? `<p>Photos à vérifier : <b>${phot}</b></p>` : ""}
+    <p>Recettes en attente de validation : <b>${pending}</b></p>${corr ? `<p>Corrections de valeurs proposées : <b>${corr}</b></p>` : ""}${phot ? `<p>Photos à vérifier : <b>${phot}</b></p>` : ""}${pcorr ? `<p>Corrections du catalogue des magasins : <b>${pcorr}</b></p>` : ""}
     <p><a href="${e(env.ADMIN_URL)}" style="background:#0d7a70;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Ouvrir la modération</a></p>
     <p style="color:#667;font-size:13px">E-mail automatique envoyé seulement les jours avec du nouveau.</p></div>`;
-  return {nouveau: finds.length + newRec.length + corr + phot, subject, text, html};
+  return {nouveau: finds.length + newRec.length + corr + phot + pcorr, subject, text, html};
 }
 async function sendDigest(env, force){
   const d = await buildDigest(env);
@@ -186,16 +190,43 @@ export default {
       m = path.match(/^\/trouvailles\/([a-f0-9]{12})\/photos$/);
       if (m && req.method === "POST"){
         const d = await req.json().catch(() => ({})), data = typeof d.data === "string" ? d.data : "";
-        if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(data) || data.length > PHOTO_MAX || !data.startsWith("data:image/jpeg;base64,/9j/")) return fail("Photo invalide ou trop lourde.", 422, h);
+        if (!okPhoto(data)) return fail("Photo invalide ou trop lourde.", 422, h);
         const ex = await env.DB.prepare("SELECT id FROM trouvailles WHERE id = ? AND hidden = 0").bind(m[1]).first(); if (!ex) return fail("Trouvaille introuvable.", 404, h);
         const n = (await env.DB.prepare("SELECT COUNT(*) AS c FROM photos WHERE find_id = ?").bind(m[1]).first()).c; if (n >= PHOTOS_PER_FIND) return fail("Cette trouvaille a déjà assez de photos.", 409, h);
         const ih = await ipHash(req, env); if (!(await quota(env, ih, "photo"))) return fail("Limite de photos atteinte pour aujourd'hui.", 429, h);
         await env.DB.prepare("INSERT INTO photos (id, find_id, created, statut, data, ip_hash) VALUES (?,?,?,'attente',?,?)").bind(uid(), m[1], new Date().toISOString(), data, ih).run();
         return json({ok: true}, 201, h);
       }
+      /* catalogue grande distribution : corrections et photos validées, propositions sans compte */
+      if (path === "/produits/extras" && req.method === "GET"){
+        const cs = (await env.DB.prepare("SELECT pid, prot, kcal, compo, created FROM prod_corr WHERE statut = 'appliquee' ORDER BY created").all()).results;
+        const ps = (await env.DB.prepare("SELECT id, pid FROM prod_photos WHERE statut = 'validee' ORDER BY created").all()).results;
+        const corr = {}, photos = {};
+        for (const c of cs) corr[c.pid] = {...(corr[c.pid] || {}), ...(c.prot != null ? {prot:c.prot} : {}), ...(c.kcal != null ? {kcal:c.kcal} : {}), ...(c.compo ? {compo:JSON.parse(c.compo)} : {}), date:c.created.slice(0, 10)};
+        for (const x of ps) (photos[x.pid] = photos[x.pid] || []).push(x.id);
+        return json({ok: true, corr, photos}, 200, {...h, "Cache-Control": "public, max-age=60"});
+      }
+      m = path.match(/^\/produits\/([a-z0-9]{2,16}-[a-f0-9]{10})\/(correction|photos)$/);
+      if (m && req.method === "POST"){
+        const d = await req.json().catch(() => ({})), label = clean(d.label, 160), ih = await ipHash(req, env);
+        if (m[2] === "photos"){
+          if (!okPhoto(d.data)) return fail("Photo invalide ou trop lourde.", 422, h);
+          const n = (await env.DB.prepare("SELECT COUNT(*) AS c FROM prod_photos WHERE pid = ?").bind(m[1]).first()).c; if (n >= PHOTOS_PER_FIND) return fail("Ce produit a déjà assez de photos.", 409, h);
+          if (!(await quota(env, ih, "photo"))) return fail("Limite de photos atteinte pour aujourd'hui.", 429, h);
+          await env.DB.prepare("INSERT INTO prod_photos (id, pid, label, created, statut, data, ip_hash) VALUES (?,?,?,?,'attente',?,?)").bind(uid(), m[1], label, new Date().toISOString(), d.data, ih).run();
+          return json({ok: true}, 201, h);
+        }
+        const prot = d.prot == null || d.prot === "" ? null : num(d.prot, 0, 100), kcal = d.kcal == null || d.kcal === "" ? null : num(d.kcal, 0, 900), compo = compoOf(d);
+        if (d.prot != null && d.prot !== "" && prot === null) return fail("Protéines pour 100 g : nombre entre 0 et 100.", 422, h);
+        if (d.kcal != null && d.kcal !== "" && kcal === null) return fail("Calories pour 100 g : nombre entre 0 et 900.", 422, h);
+        if (prot === null && kcal === null && !compo) return fail("Indiquez au moins une valeur à corriger.", 422, h);
+        if (!(await quota(env, ih, "correction"))) return fail("Limite de corrections atteinte pour aujourd'hui.", 429, h);
+        await env.DB.prepare("INSERT INTO prod_corr (id, pid, label, created, prot, kcal, compo, note, statut, ip_hash) VALUES (?,?,?,?,?,?,?,?,'attente',?)").bind(uid(), m[1], label, new Date().toISOString(), prot, kcal, compo ? JSON.stringify(compo) : null, clean(d.note, 200), ih).run();
+        return json({ok: true}, 201, h);
+      }
       m = path.match(/^\/photos\/([a-f0-9]{12})\.jpg$/);
       if (m && req.method === "GET"){
-        const r = await env.DB.prepare("SELECT data FROM photos WHERE id = ? AND statut = 'validee'").bind(m[1]).first(); if (!r) return new Response("Introuvable", {status: 404, headers: h});
+        const r = await env.DB.prepare("SELECT data FROM photos WHERE id = ? AND statut = 'validee' UNION ALL SELECT data FROM prod_photos WHERE id = ? AND statut = 'validee'").bind(m[1], m[1]).first(); if (!r) return new Response("Introuvable", {status: 404, headers: h});
         const bin = Uint8Array.from(atob(r.data.slice(r.data.indexOf(",") + 1)), c => c.charCodeAt(0));
         return new Response(bin, {headers: {...h, "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff"}});
       }
@@ -243,6 +274,18 @@ export default {
         if (path === "/admin/recettes" && req.method === "GET"){
           const r = await env.DB.prepare("SELECT id, created, statut, moderated, recette FROM recettes ORDER BY CASE statut WHEN 'attente' THEN 0 WHEN 'validee' THEN 1 ELSE 2 END, created DESC LIMIT 1000").all();
           return json({ok: true, recettes: r.results.map(x => ({id:x.id, created:x.created, statut:x.statut, moderated:x.moderated, ...JSON.parse(x.recette), statutRecette:x.statut}))});
+        }
+        if (path === "/admin/produits" && req.method === "GET"){
+          const corr = (await env.DB.prepare("SELECT id, pid, label, created, prot, kcal, compo, note, statut FROM prod_corr ORDER BY CASE statut WHEN 'attente' THEN 0 ELSE 1 END, created DESC LIMIT 500").all()).results;
+          const photos = (await env.DB.prepare("SELECT id, pid, label, created, statut, CASE statut WHEN 'attente' THEN data END AS data FROM prod_photos ORDER BY CASE statut WHEN 'attente' THEN 0 ELSE 1 END, created DESC LIMIT 500").all()).results;
+          return json({ok: true, corr: corr.map(c => ({...c, compo: c.compo ? JSON.parse(c.compo) : null})), photos});
+        }
+        m = path.match(/^\/admin\/(prod_corr|prod_photos)\/([a-f0-9]{12})$/);
+        if (m && req.method === "POST"){
+          const d = await req.json().catch(() => ({}));
+          if (m[1] === "prod_photos") await env.DB.prepare(d.action === "valider" ? "UPDATE prod_photos SET statut = 'validee' WHERE id = ?" : "DELETE FROM prod_photos WHERE id = ?").bind(m[2]).run();
+          else await env.DB.prepare("UPDATE prod_corr SET statut = ? WHERE id = ?").bind(d.action === "appliquer" ? "appliquee" : d.action === "annuler" ? "annulee" : "ignoree", m[2]).run();
+          return json({ok: true});
         }
         if (path === "/admin/recapitulatif" && req.method === "POST") return json({ok: true, ...(await sendDigest(env, true))});
         const mr = path.match(/^\/admin\/recettes\/([a-f0-9]{12})$/);
@@ -294,11 +337,14 @@ const ADMIN_HTML = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><
 ul,ol{margin:6px 0;padding-left:20px}.act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}</style></head><body>
 <h1>Modération PhéCompte</h1><p class="m">Saisissez le mot de passe de modération (secret ADMIN_TOKEN). Il reste dans cet onglet uniquement.</p>
 <form id="f"><input type="password" id="t" placeholder="Mot de passe" autocomplete="off"> <button>Afficher</button></form>
-<div class="tabs" id="tabs" hidden><button data-v="recettes" aria-pressed="true">Recettes</button><button data-v="trouvailles" aria-pressed="false">Trouvailles</button><button id="dg" type="button" style="margin-left:auto">Envoyer le récapitulatif maintenant</button></div><p id="dgm" class="m"></p><div id="o"></div>
+<div class="tabs" id="tabs" hidden><button data-v="recettes" aria-pressed="true">Recettes</button><button data-v="trouvailles" aria-pressed="false">Trouvailles</button><button data-v="produits" aria-pressed="false">Catalogue magasins</button><button id="dg" type="button" style="margin-left:auto">Envoyer le récapitulatif maintenant</button></div><p id="dgm" class="m"></p><div id="o"></div>
 <script>
 let T="",V="recettes";const o=document.getElementById("o");const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const H=()=>({Authorization:"Bearer "+T,"Content-Type":"application/json"});
 async function load(){const r=await fetch("/admin/"+V,{headers:H()});if(!r.ok){o.textContent="Mot de passe incorrect.";return;}document.getElementById("tabs").hidden=false;const d=await r.json();
+if(V==="produits"){const S={attente:"À vérifier",appliquee:"Appliquée",ignoree:"Ignorée",annulee:"Annulée",validee:"Validée"};const cp=c=>c?["lait","cereales","pdt"].filter(k=>c[k]).join(", ")||"ni lait, ni céréales, ni pomme de terre":"";
+o.innerHTML="<h2>Corrections proposées</h2>"+(d.corr.length?d.corr.map(c=>"<div class='r "+(c.statut==="attente"?"attente":"")+"'><span class=b>"+S[c.statut]+"</span> <b>"+esc(c.label||c.pid)+"</b> <span class=m>"+esc(c.created.slice(0,10))+"</span><div>"+(c.prot!=null?"Protéines : <b>"+esc(c.prot)+" g</b> ":"")+(c.kcal!=null?"· kcal : <b>"+esc(c.kcal)+"</b> ":"")+(c.compo?"· composition : "+esc(cp(c.compo)):"")+(c.note?"<br>« "+esc(c.note)+" »":"")+"</div><div class=act>"+(c.statut==="attente"?"<button data-k='prod_corr' data-a='appliquer' data-i='"+c.id+"'>Appliquer</button><button data-k='prod_corr' data-a='ignorer' data-i='"+c.id+"'>Ignorer</button>":c.statut==="appliquee"?"<button data-k='prod_corr' data-a='annuler' data-i='"+c.id+"'>Annuler</button>":"")+"</div></div>").join(""):"<p class=m>Aucune.</p>")+
+"<h2>Photos proposées</h2>"+(d.photos.length?d.photos.map(p=>"<div class='r "+(p.statut==="attente"?"attente":"validee")+"'><span class=b>"+S[p.statut]+"</span> <b>"+esc(p.label||p.pid)+"</b><br><img src='"+(p.data||"/photos/"+p.id+".jpg")+"' style='max-width:240px;max-height:240px;border-radius:8px;margin-top:6px'><div class=act>"+(p.statut==="attente"?"<button data-k='prod_photos' data-a='valider' data-i='"+p.id+"'>Valider</button>":"")+"<button data-k='prod_photos' data-a='supprimer' data-i='"+p.id+"'>Supprimer</button></div></div>").join(""):"<p class=m>Aucune.</p>");return;}
 if(V==="trouvailles"){if(!d.trouvailles.length){o.innerHTML="<p>Aucune trouvaille pour l'instant.</p>";return;}
 o.innerHTML="<table><tr><th>Produit</th><th>Où</th><th>Valeurs</th><th>Avis</th><th></th></tr>"+d.trouvailles.map(x=>"<tr class='"+(x.hidden?"h":"")+"'><td><b>"+esc(x.product)+"</b><br><span class=m>"+esc(x.brand)+" · "+esc(x.type)+"<br>"+esc(x.created.slice(0,10))+"</span></td><td>"+esc(x.ou==="web"?x.url:x.store+", "+x.city)+"</td><td>"+esc(x.prot)+" g prot. · "+esc(x.kcal??"?")+" kcal /100 g"+(x.corrections||[]).map(c=>"<div class=b style='margin-top:6px'>Correction proposée : "+esc(c.prot)+" g"+(c.kcal!=null?" · "+esc(c.kcal)+" kcal":"")+(c.note?" « "+esc(c.note)+" »":"")+" <button data-k='corrections' data-a='appliquer' data-i='"+c.id+"'>Appliquer</button> <button data-k='corrections' data-a='ignorer' data-i='"+c.id+"'>Ignorer</button></div>").join("")+(x.photos||[]).map(ph=>"<div style='margin-top:6px'>"+(ph.statut==="attente"?"<img src='"+ph.data+"' style='max-width:220px;max-height:220px;border-radius:8px;display:block'><span class=b>Photo à vérifier</span> <button data-k='photos' data-a='valider' data-i='"+ph.id+"'>Valider</button> <button data-k='photos' data-a='supprimer' data-i='"+ph.id+"'>Supprimer</button>":"<img src='/photos/"+ph.id+".jpg' style='max-width:90px;max-height:90px;border-radius:8px;vertical-align:middle'> <button data-k='photos' data-a='supprimer' data-i='"+ph.id+"'>Retirer</button>")+"</div>").join("")+"</td><td>vu "+x.seen+" · absent "+x.gone+"</td><td><button data-k='trouvailles' data-a='"+(x.hidden?"afficher":"masquer")+"' data-i='"+x.id+"'>"+(x.hidden?"Réafficher":"Masquer")+"</button> <button data-k='trouvailles' data-a='corriger' data-i='"+x.id+"' data-p='"+esc(x.prot)+"' data-c='"+esc(x.kcal??"")+"' data-n='"+esc(x.product)+"'>Corriger</button> <button data-k='trouvailles' data-a='supprimer' data-i='"+x.id+"'>Supprimer</button></td></tr>").join("")+"</table>";return;}
 if(!d.recettes.length){o.innerHTML="<p>Aucune recette proposée pour l'instant.</p>";return;}
