@@ -1,5 +1,5 @@
 name: Catalogue des magasins
-# Relève les fiches produits des sites Leclerc, Auchan et Biocoop par sessions de 5 h (reprise grâce au cache),
+# Relève les fiches produits des sites Picard, Leclerc, Auchan et Biocoop par sessions de 5 h (reprise grâce au cache),
 # ajoute chaque lundi les enseignes dont le site bloque les relevés (d'après Open Food Facts),
 # puis met à jour data/gms, data/produits-gms.json et la page produits.html.
 # Un relevé complet est refait au bout de 30 jours.
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shop: [leclerc, auchan, biocoop]
+        shop: [picard, leclerc, auchan, biocoop]
     steps:
       - uses: actions/checkout@v4
       - name: Reprendre le relevé en cours

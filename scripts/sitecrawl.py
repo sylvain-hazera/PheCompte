@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Relevé des fiches produits d'une enseigne (un processus par site), poli et reprenable.
-usage : sitecrawl.py <enseigne> <dossier> [minutes max] [jours avant nouveau relevé]   (enseigne : auchan | leclerc | biocoop)
+usage : sitecrawl.py <enseigne> <dossier> [minutes max] [jours avant nouveau relevé]   (enseigne : auchan | leclerc | biocoop | picard)
 Écrit <dossier>/<enseigne>/urls.txt (liste des fiches) et <dossier>/<enseigne>/pages.jsonl (une ligne par fiche).
 Respecte robots.txt (Crawl-delay de Biocoop : 30 s) et s'arrête si le site présente une protection anti-robot.
 Quand un relevé complet a plus de N jours, il est mis de côté (pages.old.jsonl) et un nouveau relevé commence."""
@@ -77,7 +77,24 @@ def og(s):
     m = re.search(r'<meta property="og:title" content="([^"]*)"', s)
     return html.unescape(m.group(1)).strip() if m else ""
 
+def picard(url, s):
+    """Picard : fil d'Ariane, ingrédients et un tableau nutritionnel par composant (plat + sauce…)."""
+    bc = [html.unescape(x) for x in re.findall(r'"@type":"ListItem","position":\d+,"item":"[^"]*","name":"([^"]*)"', s)]
+    t2 = re.sub(r"(?s)<script.*?</script>|<style.*?</style>", "", s)
+    t = html.unescape(re.sub(r"<[^>]+>", "\n", t2)); t = "\n".join(l.strip() for l in t.splitlines() if l.strip())
+    i1, i2 = t.find("Liste des ingrédients"), t.find("Valeurs Nutritionnelles")
+    ing = t[i1:i2][:3000].replace("Liste des ingrédients\n", "") if i1 >= 0 else ""
+    nut = t[i2:i2 + 6000] if i2 >= 0 else ""
+    parts = re.split(r"\nValeurs nutritionnelles moyennes - ", nut); segs = parts[1:] if len(parts) > 1 else [nut]
+    subs = []
+    for sg in segs:
+        p = re.search(r"\nProtéines\n([<]?\s*[\d,.]+\s*g)", sg); k = re.search(r"\nEnergie\n[\d\s,.]+kJ\n([\d\s,.]+)kcal", sg)
+        subs.append({"sous": sg.split("\n", 1)[0] if len(parts) > 1 else "", "prot_txt": p.group(1).strip() if p else None, "prot": num(p.group(1).replace("g", "")) if p else None, "kcal": num(k.group(1)) if k else None})
+    first = next((x for x in subs if x["prot"] is not None), {"prot_txt": None, "prot": None, "kcal": None})
+    return {"url": url, "name": bc[-1] if bc else "", "rayon": " > ".join(bc[2:4]), "prot_txt": first["prot_txt"], "prot": first["prot"], "kcal": first["kcal"], "ing": ing, "subs": subs if len(subs) > 1 else []}
+
 def parse(url, s):
+    if SHOP == "picard": return picard(url, s)
     t = text(s)
     ptxt, prot, kcal = nutr(t)
     if SHOP == "auchan":
@@ -109,6 +126,12 @@ def discover():
     if os.path.exists(p) and os.path.getsize(p):
         return [l.strip() for l in open(p, encoding="utf-8") if l.strip()]
     urls, seen = [], set()
+    if SHOP == "picard":
+        st, s, _ = get("https://www.picard.fr/sitemap_0.xml")
+        urls = list(dict.fromkeys(u for u in re.findall(r"<loc>([^<]+)</loc>", s) if "/produits/" in u and re.search(r"-\d+\.html$", u)))
+        if not urls: raise SystemExit("picard : plan du site vide")
+        with open(p, "w", encoding="utf-8") as f: f.write("\n".join(urls) + "\n")
+        return urls
     if SHOP == "biocoop":
         st, s, _ = get("https://www.biocoop.fr/sitemap.xml")
         urls = list(dict.fromkeys(u for u in re.findall(r"<loc>([^<]+)</loc>", s) if re.match(r"^https://www\.biocoop\.fr/[^/]+-[a-z]{2}\d{4}-000\.html$", u)))
