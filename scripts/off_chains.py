@@ -14,6 +14,7 @@ CHAINS = {
   "franprix":    ["stores_tags=franprix", "brands_tags=franprix"],
   "casino":      ["stores_tags=casino", "brands_tags=casino", "brands_tags=casino-bio", "brands_tags=casino-delices"],
   "netto":       ["stores_tags=netto"],
+  "grandfrais":  ["stores_tags=grand-frais"],
 }
 F = "code,lang,product_name_fr,product_name,brands,quantity,nutriments,ingredients_text_fr,ingredients_text,categories_tags_fr,additives_tags,last_modified_t,image_front_small_url"
 SINCE = time.time() - 6 * 365 * 86400   # fiches mises à jour depuis 6 ans
@@ -26,7 +27,9 @@ def get(url):
             print("réessai", i + 1, type(e).__name__, flush=True); time.sleep(15 * (i + 1))
     return None
 os.makedirs(OUT, exist_ok=True)
+ONLY = set(sys.argv[2:])   # facultatif : enseignes à relever (toutes par défaut)
 for chain, qs in CHAINS.items():
+    if ONLY and chain not in ONLY: continue
     rows, seen, fails = {}, set(), 0
     for q in qs:
         page = 1

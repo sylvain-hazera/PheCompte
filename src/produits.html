@@ -132,9 +132,10 @@ details summary{cursor:pointer;font-weight:700}
     <p><b>1 part = 20 mg de phénylalanine (Phé).</b> Pour un produit du commerce, la Phé est estimée à partir des protéines de l'étiquette : avec lait, céréales ou pommes de terre seules, 50 mg de Phé par gramme de protéines ; sinon 32 mg (moins de 0,8 g de protéines pour 100 g) ou 38 mg. Méthode de l'application aPhetit.</p>
     <p><b>Lait, céréales, pomme de terre</b> sont repérés automatiquement dans la liste d'ingrédients (les traces possibles ne comptent pas). Vérifiez sur l'emballage : la composition change le calcul.</p>
     <p><b>Fruits et légumes nature :</b> utilisez les listes SFEIM de l'application, pas le calcul par les protéines. Ils sont masqués par défaut.</p>
+    <p><b>Viande, poisson, œufs :</b> les produits qui en contiennent (y compris sauces au fond de veau, mayonnaise, meringue, gélatine) sont exclus, même quand la sauce seule a peu de protéines. Quand les ingrédients ne sont pas connus, vérifiez l'emballage.</p>
     <p><b>Aspartame :</b> les produits dont les ingrédients contiennent de l'aspartame (E951, E962), source de phénylalanine, sont exclus. Quand les ingrédients ne sont pas connus, vérifiez sur l'emballage (mention « contient une source de phénylalanine ») ; les produits allégés ou « zéro » dans ce cas portent l'étiquette « vérifier aspartame ».</p>
     <p><b>« &lt; 0,5 g »</b> sur l'étiquette est compté 0,25 g. Les produits hypoprotéinés AGEPS ne comptent pas de parts et ne figurent pas ici.</p>
-    <p class="muted">Valeurs relevées sur les sites des enseignes à la date indiquée ; elles peuvent changer. Pour les enseignes dont le site ne permet pas de relevé (Carrefour, Intermarché, Système U, Lidl, Aldi, Monoprix, Franprix, Casino, Netto), les valeurs viennent d'Open Food Facts, une base collaborative parfois ancienne : la colonne Source l'indique. Corrections et photos proposées par les familles : appliquées après vérification. Pour un profil lysine, les parts ne peuvent pas être calculées à partir des protéines. Outil indicatif, qui ne remplace pas l'avis de l'équipe médicale.</p>
+    <p class="muted">Valeurs relevées sur les sites des enseignes à la date indiquée ; elles peuvent changer. Pour les enseignes dont le site ne permet pas de relevé (Carrefour, Intermarché, Système U, Lidl, Aldi, Monoprix, Franprix, Casino, Netto, Grand Frais), les valeurs viennent d'Open Food Facts, une base collaborative parfois ancienne : la colonne Source l'indique. Corrections et photos proposées par les familles : appliquées après vérification. Pour un profil lysine, les parts ne peuvent pas être calculées à partir des protéines. Outil indicatif, qui ne remplace pas l'avis de l'équipe médicale.</p>
   </section>
 </div>
 <div id="panelRoot"></div>
@@ -174,6 +175,11 @@ const COLS = [
   {k:"source", l:"Source", t:"opt", o:[["", "Toutes"], ["site", "Site de l'enseigne"], ["off", "Open Food Facts"], ["fam", "Familles"]]}
 ];
 
+/* photo du site à la bonne taille (Leclerc : paramètres de leur serveur d'images ; Picard : hauteur) */
+function imgAt(u, px){
+  if (/^https:\/\/media\.e\.leclerc\//.test(u)) return u.split("?")[0] + `?fit=fit&fmt=webP&qlt=85&trim=0.5%2Cwhites&wid=${px}&hei=${px}`;
+  return u.replace(/([?&])sh=\d+/, "$1sh=" + px);
+}
 function build(){
   const rows = [];
   for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url, maj, img] of (DATA ? DATA.p : [])){
@@ -234,7 +240,7 @@ function drawBody(){
   $("count").textContent = `${fmt(list.length, 0)} produit${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
   $("tb").innerHTML = list.slice(0, shown).map(r => `<tr data-id="${esc(r.id)}" tabindex="0">
     <td>${esc(r.shopName)}</td>
-    <td class="name"><div class="pn">${r.img ? `<img class="mini" src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</span></div></td>
+    <td class="name"><div class="pn">${r.img ? `<img class="mini" src="${esc(imgAt(r.img, 96))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</span></div></td>
     <td class="small">${esc(r.rayon)}</td>
     <td class="n">${esc(r.ptxt || fmt(r.prot))}</td>
     <td class="n">${fmt(r.kcal, 0)}</td>
@@ -279,7 +285,7 @@ function openPanel(id){
     </div>
     <div class="bar"><button class="btn primary" id="pMine" type="button">Ajouter à Mes aliments</button>${r.src === "gms" ? `<button class="btn" id="pFind" type="button">Je l'ai trouvé en magasin</button>` : `<a class="btn" href="index.html#trouvailles">Voir dans les Trouvailles</a>`}</div>
     <section class="card"><h3>Photos de l'emballage</h3>
-      ${r.img ? `<figure style="margin:0"><img class="site" src="${esc(r.img.replace(/([?&])sh=\d+/, "$1sh=500"))}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"><figcaption class="small muted">Photo du ${r.source === "off" ? "site Open Food Facts" : "site de l'enseigne"}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener nofollow">voir la fiche ↗</a>` : ""}</figcaption></figure>` : ""}
+      ${r.img ? `<figure style="margin:0"><img class="site" src="${esc(imgAt(r.img, 400))}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"><figcaption class="small muted">Photo du ${r.source === "off" ? "site Open Food Facts" : "site de l'enseigne"}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener nofollow">voir la fiche ↗</a>` : ""}</figcaption></figure>` : ""}
       ${r.img && r.photos.length ? `<div class="small muted" style="font-weight:600">Photos des familles</div>` : ""}
       <div class="thumbs">${r.photos.length ? r.photos.map(p => `<img src="${API}/photos/${esc(p)}.jpg" alt="Emballage : ${esc(r.name)}" loading="lazy">`).join("") : `<span class="small muted">${r.img ? "Pas encore de photo prise en magasin par une famille." : "Pas encore de photo."}</span>`}</div>
       <div class="thumbs" id="pNew"></div>

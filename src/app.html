@@ -1660,10 +1660,15 @@ function viewTrouvailles(p){
 function offFlags(pr){
   const txt = foldN([pr.ingredients_text_fr, pr.ingredients_text, (pr.ingredients_tags || []).join(" "), (pr.allergens_tags || []).join(" ")].join(" ")), has = re => re.test(txt);
   const txtA = txt + " " + (pr.additives_tags || []).join(" ");
-  return {asp: /en:e951|en:e962|aspartame|\be ?-?951\b|\be ?-?962\b|phenylalanine/.test(txtA), lait: has(/en:milk|\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine/), cereales: has(/en:gluten|en:wheat|en:rice|en:oat|en:barley|en:maize|\bble\b|\briz\b|avoine|orge|mais\b|semoule|farine|cereale|amidon de ble|pates\b|biscuit/), pdt: has(/pomme(s)? de terre|en:potato/)};
+  /* protéines animales interdites (hors lait) : viande, poisson, fruits de mer, œufs, gélatine */
+  const txtV = foldN([pr.product_name_fr || pr.product_name, pr.ingredients_text_fr || pr.ingredients_text].join(" | ").replace(/œ/g, "oe").split(/peut contenir|traces? (é|e)ventuelles?/i)[0])
+    .replace(/coeur de boeuf|citron caviar|(pleurotes?|champignons?) (en )?huitres?/g, " ") + " " + [...(pr.ingredients_tags || []), ...(pr.allergens_tags || [])].join(" ");
+  const animal = /en:(meat|beef|pork|chicken|poultry|turkey|duck|lamb|veal|ham|bacon|fish|crustaceans|molluscs|seafood|shrimp|salmon|tuna|anchov\w*|egg|eggs|egg-yolk|egg-white|gelatin\w*)\b|viandes?|volailles?|\bboeuf|\bveau\b|\bporc\b|poulet|\bdinde|canard|agneau|jambon|lardons?|bacon|saucisses?|saucisson|chorizo|merguez|charcuterie|gelatine|bouillon de (volaille|boeuf|poulet)|fond de (veau|volaille)|poissons?|saumon|\bthon\b|cabillaud|crevettes?|crabe|surimi|anchois|moules\b|huitres?|fruits de mer|crustaces?|\boeufs?\b|ovoproduits?|albumine|lysozyme|mayonnaise|aioli|meringue/.exec(txtV);
+  return {animal:animal ? animal[0] : "", asp: /en:e951|en:e962|aspartame|\be ?-?951\b|\be ?-?962\b|phenylalanine/.test(txtA), lait: has(/en:milk|\blait|lactose|creme|fromage|beurre|yaourt|lactoserum|caseine/), cereales: has(/en:gluten|en:wheat|en:rice|en:oat|en:barley|en:maize|\bble\b|\briz\b|avoine|orge|mais\b|semoule|farine|cereale|amidon de ble|pates\b|biscuit/), pdt: has(/pomme(s)? de terre|en:potato/)};
 }
 function offAdvice(f){
   if (!f) return "";
+  if (f.animal) return `<div style="background:color-mix(in srgb,var(--high) 16%,transparent);color:var(--ink);border-radius:10px;padding:8px 10px"><b style="color:var(--high)">Contient de la viande, du poisson ou des œufs (repéré : ${esc(f.animal.replace(/^en:/, ""))}) : protéines animales, produit interdit.</b> Vérifiez sur l'étiquette.</div>`;
   if (f.asp) return `<div style="background:color-mix(in srgb,var(--high) 16%,transparent);color:var(--ink);border-radius:10px;padding:8px 10px"><b style="color:var(--high)">Contient de l'aspartame (E951) : source de phénylalanine.</b> Ce produit est déconseillé, et le calcul par les protéines ne compte pas sa phénylalanine. Vérifiez sur l'étiquette (« contient une source de phénylalanine »).</div>`;
   const ing = [f.lait && "du lait", f.cereales && "des céréales", f.pdt && "de la pomme de terre"].filter(Boolean);
   if (!ing.length) return "Open Food Facts : ni lait, ni céréales, ni pomme de terre repérés dans les ingrédients. Vérifiez sur l'étiquette.";
@@ -1721,8 +1726,8 @@ function openCalc(){
       return {ok:true, v, mg, w, rule, lait, compo, q: isNaN(q) || q <= 0 ? null : Math.min(q, 10000), k: isNaN(k) || k < 0 || k > 900 ? null : k};
     };
     const pts = g => Math.round(10 * g * r0.mg / 100 / R.mg) / 10;
-    let r0 = {}, asp = false;
-    const draw = () => { draw0(); if (asp && !lys) $("kRes").insertAdjacentHTML("afterbegin", `<div style="background:var(--high);color:#fff;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:700">Contient de l'aspartame : source de phénylalanine non comptée ici. Produit déconseillé.</div>`); };
+    let r0 = {}, asp = false, animal = "";
+    const draw = () => { draw0(); if (animal && !lys) $("kRes").insertAdjacentHTML("afterbegin", `<div style="background:var(--high);color:#fff;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:700">Contient de la viande, du poisson ou des œufs : protéines animales, produit interdit.</div>`); if (asp && !lys) $("kRes").insertAdjacentHTML("afterbegin", `<div style="background:var(--high);color:#fff;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:700">Contient de l'aspartame : source de phénylalanine non comptée ici. Produit déconseillé.</div>`); };
     const draw0 = () => {
       const r = r0 = calc(), out = $("kRes");
       if (!r.ok){ out.innerHTML = `<div class="small" style="opacity:.85">${esc(r.msg)}</div>`; return; }
@@ -1737,7 +1742,7 @@ function openCalc(){
     const off = async () => {
       const ean = $("kEan").value.replace(/\D/g, ""), msg = $("kOffMsg");
       if (ean.length < 8){ msg.textContent = "Saisissez le code-barres (8 à 14 chiffres)."; return; }
-      msg.textContent = "Recherche sur Open Food Facts…"; asp = false;
+      msg.textContent = "Recherche sur Open Food Facts…"; asp = false; animal = "";
       try {
         const pr = await offProduct(ean); if (!pr) throw 0;
         const nu = pr.nutriments || {}, set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(Math.round(v * 100) / 100) : v; };
@@ -1748,7 +1753,7 @@ function openCalc(){
         const qm = /([\d]+(?:[.,]\d+)?)\s*(kg|g)\b/i.exec(pr.quantity || "");
         if (qm && !$("kQty").value) set("kQty", parseNum(qm[1]) * (qm[2].toLowerCase() === "kg" ? 1000 : 1));
         let extra = "";
-        if (!lys){ const f = offFlags(pr); asp = f.asp; setCompo(cb, {lait:f.lait, cereales:f.cereales, pdt:f.pdt}); extra = `<div style="margin-top:6px">${offAdvice(f)}</div>`; }
+        if (!lys){ const f = offFlags(pr); asp = f.asp; animal = f.animal; setCompo(cb, {lait:f.lait, cereales:f.cereales, pdt:f.pdt}); extra = `<div style="margin-top:6px">${offAdvice(f)}</div>`; }
         msg.innerHTML = `<span style="color:var(--high);font-weight:600">${esc(nm || "Produit")} trouvé sur Open Food Facts : comparez avec l'étiquette, les valeurs peuvent être fausses.${lys ? " La lysine n'y figure pas : saisissez-la à la main." : ""}</span>${extra}`;
         draw();
       } catch(e){ msg.textContent = "Produit inconnu d'Open Food Facts : saisissez les valeurs de l'étiquette."; }
