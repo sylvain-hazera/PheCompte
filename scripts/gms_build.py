@@ -1,7 +1,7 @@
 """Catalogue grande distribution : fusionne les relevés des sites des enseignes (un fichier <enseigne>.jsonl par enseigne,
 une ligne par produit ou composant : url, name, sous, rayon, prot, prot_txt, kcal, ing) et écrit data/produits-gms.json
 (produits à 4 g de protéines ou moins pour 100 g) pour la page produits.html.
-Usage : python3 scripts/gms_build.py <dossier des relevés> [fichier.xlsx]"""
+Usage : python3 scripts/gms_build.py [dossier des relevés, data/gms par défaut] [fichier.xlsx]"""
 import json, re, sys, hashlib, unicodedata, datetime, pathlib
 MAX = 4.0
 SHOPS = {"picard":"Picard", "leclerc":"E.Leclerc", "auchan":"Auchan", "biocoop":"Biocoop", "carrefour":"Carrefour", "intermarche":"Intermarché",
@@ -20,7 +20,8 @@ def flags(ing, rayon, name):
     lait, cer, pdt = bool(LAIT.search(i)), bool(CER.search(i)), bool(PDT.search(i))
     nature = bool(FL.search(fold(rayon))) and not TRANSFO.search(fold(name)) and len([x for x in re.split(r"[,;]", i) if x.strip()]) <= 1
     return lait, cer, pdt, nature, bool(i.strip())
-def main(src, xlsx=None):
+def main(src=None, xlsx=None):
+    src = src or pathlib.Path(__file__).resolve().parent.parent / "data/gms"
     rows, shops = [], {}
     for f in sorted(pathlib.Path(src).glob("*.jsonl")):
         shop = f.stem; seen = set(); n = 0
@@ -35,11 +36,12 @@ def main(src, xlsx=None):
             pid = shop + "-" + hashlib.sha1((r["url"] + "#" + (r.get("sous") or "")).encode()).hexdigest()[:10]
             nm = r["name"].strip() + (" — " + r["sous"].strip() if r.get("sous") else "")
             fl = lait * 1 | cer * 2 | pdt * 4 | nature * 8 | bool(r.get("sous")) * 16 | known * 32
-            rows.append([pid, shop, nm, (r.get("rayon") or "").strip(), round(p, 2), r.get("prot_txt") or "", r.get("kcal"), fl, r["url"]])
-        shops[shop] = {"nom": SHOPS.get(shop, shop.capitalize()), "n": n, "date": datetime.date.fromtimestamp(f.stat().st_mtime).isoformat()}
+            rows.append([pid, shop, nm, (r.get("rayon") or "").strip(), round(p, 2), r.get("prot_txt") or "", r.get("kcal"), fl, r["url"], r.get("maj") or ""])
+        mp = f.with_suffix(".meta.json"); meta = json.loads(mp.read_text()) if mp.exists() else {}
+        shops[shop] = {"nom": SHOPS.get(shop, shop.capitalize()), "n": n, "date": meta.get("date") or datetime.date.fromtimestamp(f.stat().st_mtime).isoformat(), "src": meta.get("src", "site"), "complet": meta.get("complet", True)}
     rows.sort(key=lambda x: (x[1], x[3], x[4], x[2]))
     out = {"maj": datetime.date.today().isoformat(), "max": MAX, "magasins": shops,
-           "colonnes": ["id", "magasin", "nom", "rayon", "prot", "prot_txt", "kcal", "flags (1 lait, 2 céréales, 4 pomme de terre, 8 fruit/légume nature, 16 composant, 32 ingrédients connus)", "url"], "p": rows}
+           "colonnes": ["id", "magasin", "nom", "rayon", "prot", "prot_txt", "kcal", "flags (1 lait, 2 céréales, 4 pomme de terre, 8 fruit/légume nature, 16 composant, 32 ingrédients connus)", "url", "date de la fiche Open Food Facts"], "p": rows}
     dst = pathlib.Path(__file__).resolve().parent.parent / "data/produits-gms.json"
     dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(len(rows), "produits ;", {k: v["n"] for k, v in shops.items()})
@@ -47,13 +49,13 @@ def main(src, xlsx=None):
         from openpyxl import Workbook
         from openpyxl.styles import Font
         wb = Workbook(); ws = wb.active; ws.title = "Produits ≤ 4 g"
-        ws.append(["Enseigne", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Lien"])
+        ws.append(["Enseigne", "Source", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Lien"])
         for c in ws[1]: c.font = Font(bold=True)
-        for pid, shop, nm, ray, p, pt, k, fl, url in rows:
+        for pid, shop, nm, ray, p, pt, k, fl, url, maj in rows:
             avec = bool(fl & 3); mg = 50 if avec else (32 if p < 0.8 else 38)
-            ws.append([shops[shop]["nom"], nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
+            ws.append([shops[shop]["nom"], f"Open Food Facts ({maj})" if maj else "Site de l'enseigne", nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
                        "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", url])
-        ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "C2"
-        for col, w in zip("ABCDEFGHIJKLMN", [12, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 60]): ws.column_dimensions[col].width = w
+        ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "D2"
+        for col, w in zip("ABCDEFGHIJKLMNO", [12, 22, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 60]): ws.column_dimensions[col].width = w
         wb.save(xlsx)
-if __name__ == "__main__": main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+if __name__ == "__main__": main(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None, sys.argv[2] if len(sys.argv) > 2 else None)

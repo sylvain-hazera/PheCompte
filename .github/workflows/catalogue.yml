@@ -1,0 +1,106 @@
+name: Catalogue des magasins
+# Relève les fiches produits des sites Leclerc, Auchan et Biocoop par sessions de 5 h (reprise grâce au cache),
+# ajoute chaque lundi les enseignes dont le site bloque les relevés (d'après Open Food Facts),
+# puis met à jour data/gms, data/produits-gms.json et la page produits.html.
+# Un relevé complet est refait au bout de 30 jours.
+on:
+  schedule:
+    - cron: "23 */6 * * *"   # sessions de relevé des sites
+    - cron: "41 2 * * 1"     # le lundi : enseignes d'après Open Food Facts
+  workflow_dispatch:
+    inputs:
+      off:
+        description: "Mettre aussi à jour les enseignes d'après Open Food Facts"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: catalogue
+  cancel-in-progress: false
+jobs:
+  sites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        shop: [leclerc, auchan, biocoop]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reprendre le relevé en cours
+        uses: actions/cache/restore@v4
+        with:
+          path: crawl/${{ matrix.shop }}
+          key: crawl-${{ matrix.shop }}-${{ github.run_id }}
+          restore-keys: crawl-${{ matrix.shop }}-
+      - name: Relever les fiches (5 h au plus)
+        run: |
+          set +e
+          python3 scripts/sitecrawl.py ${{ matrix.shop }} crawl 290 30
+          code=$?
+          if [ $code -eq 3 ]; then echo "::warning::${{ matrix.shop }} : protection anti-robot, relevé interrompu"; elif [ $code -ne 0 ]; then echo "::warning::${{ matrix.shop }} : relevé interrompu (code $code)"; fi
+          exit 0
+      - name: Garder l'avancement
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: crawl/${{ matrix.shop }}
+          key: crawl-${{ matrix.shop }}-${{ github.run_id }}
+      - name: Extraire les produits à 4 g ou moins
+        run: |
+          mkdir -p out
+          python3 scripts/gms_export.py crawl/${{ matrix.shop }} out/${{ matrix.shop }}.jsonl || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gms-${{ matrix.shop }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  off:
+    if: github.event.schedule == '41 2 * * 1' || inputs.off
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enseignes d'après Open Food Facts
+        run: python3 scripts/off_chains.py out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gms-off
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  publier:
+    needs: [sites, off]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gms-*
+          path: data/gms
+          merge-multiple: true
+      - run: python3 scripts/gms_build.py
+      - id: commit
+        name: Enregistrer dans le dépôt
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add data/gms data/produits-gms.json
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -q -m "Catalogue des magasins : mise à jour automatique"
+          for i in 1 2 3 4; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep $((i * 10)); done
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  pages:
+    needs: publier
+    if: needs.publier.outputs.changed == 'true'
+    uses: ./.github/workflows/pages.yml
