@@ -72,7 +72,7 @@ jobs:
 
   publier:
     needs: [sites, off]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
