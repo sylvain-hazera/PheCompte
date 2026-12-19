@@ -1,13 +1,12 @@
 name: Catalogue des magasins
 # Relève les fiches produits des sites Picard, Leclerc, Auchan et Biocoop par sessions de 5 h (reprise grâce au cache),
-# ajoute chaque lundi les enseignes dont le site bloque les relevés (d'après Open Food Facts),
+# (les enseignes d'après Open Food Facts sont mises à jour chaque dimanche par le NAS, voir scripts/ et ~/phecompte-auto),
 # puis met à jour data/gms, data/produits-gms.json et la page produits.html.
 # Un relevé complet est refait au bout de 30 jours.
 on:
   schedule:
     - cron: "23 */6 * * *"   # sessions de relevé des sites
-    - cron: "41 2 * * 1"     # le lundi : enseignes d'après Open Food Facts
-  workflow_dispatch:         # lancement manuel : sites et Open Food Facts
+  workflow_dispatch:         # lancement manuel
 permissions:
   contents: write
   pages: write
@@ -55,23 +54,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  off:
-    if: github.event.schedule == '41 2 * * 1' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 330
-    steps:
-      - uses: actions/checkout@v4
-      - name: Enseignes d'après Open Food Facts
-        run: python3 scripts/off_chains.py out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gms-off
-          path: out/
-          if-no-files-found: ignore
-          retention-days: 3
-
   publier:
-    needs: [sites, off]
+    needs: sites
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     outputs:
