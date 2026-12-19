@@ -65,6 +65,11 @@ td.name{font-weight:600;min-width:240px}
 img.mini{width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;flex:none}
 img.site{max-width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#fff;display:block;margin:0 auto}
 a.lnk{white-space:nowrap}
+td.where{min-width:120px}
+td.where a{white-space:nowrap;color:inherit;font-weight:600}
+td.where a.off{font-weight:400;font-style:italic}
+td.where .fam{white-space:nowrap;color:var(--accent);font-weight:600}
+ul.wl{margin:0;padding-left:18px;display:grid;gap:8px}
 td.name .s{display:block;font-weight:400;font-size:.8rem;color:var(--muted)}
 .tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
 .tag.avec{background:color-mix(in srgb,var(--mid) 18%,transparent);color:var(--mid)}
@@ -135,6 +140,7 @@ details summary{cursor:pointer;font-weight:700}
     <p><b>Viande, poisson, œufs :</b> les produits qui en contiennent (y compris sauces au fond de veau, mayonnaise, meringue, gélatine) sont exclus, même quand la sauce seule a peu de protéines. Quand les ingrédients ne sont pas connus, vérifiez l'emballage.</p>
     <p><b>Aspartame :</b> les produits dont les ingrédients contiennent de l'aspartame (E951, E962), source de phénylalanine, sont exclus. Quand les ingrédients ne sont pas connus, vérifiez sur l'emballage (mention « contient une source de phénylalanine ») ; les produits allégés ou « zéro » dans ce cas portent l'étiquette « vérifier aspartame ».</p>
     <p><b>« &lt; 0,5 g »</b> sur l'étiquette est compté 0,25 g. Les produits hypoprotéinés AGEPS ne comptent pas de parts et ne figurent pas ici.</p>
+    <p><b>Où le trouver :</b> un même produit (même code-barres) vendu dans plusieurs enseignes n'apparaît qu'une fois, avec la liste des enseignes et le lien vers leur fiche. Une étoile (*) signale une enseigne connue seulement par Open Food Facts : à confirmer en magasin. « Famille » : produit trouvé en magasin par une famille (onglet Trouvailles). La présence en rayon dépend de chaque magasin.</p>
     <p class="muted">Valeurs relevées sur les sites des enseignes à la date indiquée ; elles peuvent changer. Pour les enseignes dont le site ne permet pas de relevé (Carrefour, Intermarché, Système U, Lidl, Aldi, Monoprix, Franprix, Casino, Netto, Grand Frais), les valeurs viennent d'Open Food Facts, une base collaborative parfois ancienne : la colonne Source l'indique. Corrections et photos proposées par les familles : appliquées après vérification. Pour un profil lysine, les parts ne peuvent pas être calculées à partir des protéines. Outil indicatif, qui ne remplace pas l'avis de l'équipe médicale.</p>
   </section>
 </div>
@@ -161,7 +167,7 @@ const partW = (prot, avec) => prot > 0 ? 2000 / (prot * mgPerG(prot, avec)) : nu
 let DATA = null, EX = {corr:{}, photos:{}}, FINDS = [], ROWS = [], SHOPS = {}, shown = 200;
 const st = {q:"", shops:new Set(), hideNat:true, hideComp:false, onlyPhoto:false, sort:"prot", dir:1, col:{}};
 const COLS = [
-  {k:"shop", l:"Enseigne", t:"sel"},
+  {k:"shop", l:"Où le trouver", t:"sel"},
   {k:"name", l:"Produit", t:"txt"},
   {k:"rayon", l:"Rayon", t:"txt"},
   {k:"prot", l:"Prot. /100 g", t:"num", n:true},
@@ -182,12 +188,12 @@ function imgAt(u, px){
 }
 function build(){
   const rows = [];
-  for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url, maj, img] of (DATA ? DATA.p : [])){
+  for (const [id, shop, name, rayon, prot0, ptxt, kcal0, fl, url, maj, img, offers0, ean] of (DATA ? DATA.p : [])){
     const c = EX.corr[id] || {}, cp = c.compo;
     const lait = cp ? !!cp.lait : !!(fl & 1), cer = cp ? !!cp.cereales : !!(fl & 2), pdt = cp ? !!cp.pdt : !!(fl & 4), pdtS = cp ? !!cp.pdt_seule : false;
     const prot = c.prot != null ? c.prot : prot0, kcal = c.kcal != null ? c.kcal : kcal0, avec = lait || cer || (pdt && pdtS);
     rows.push({id, src:"gms", shop, shopName:SHOPS[shop] ? SHOPS[shop].nom : shop, name, rayon, prot, ptxt:c.prot != null ? fmt(c.prot) + " g" : ptxt, kcal, lait, cer, pdt, avec, rule:avec ? "avec" : "sans",
-      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), aspRisk:!!(fl & 64), url, img:img || "", ph:(EX.photos[id] || []).length + (img ? 1 : 0), photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
+      w:partW(prot, avec), nat:!!(fl & 8), comp:!!(fl & 16), known:!!(fl & 32), aspRisk:!!(fl & 64), url, img:img || "", ean:ean || "", offers:(offers0 || [[shop, url, maj ? 1 : 0]]).map(([s, u, off]) => ({shop:s, url:u, off:!!off})), ph:(EX.photos[id] || []).length + (img ? 1 : 0), photos:EX.photos[id] || [], corr:!!EX.corr[id], corrDate:c.date, source:maj ? "off" : "site", maj});
   }
   for (const x of FINDS){
     const cp = x.compo || {}, avec = !!(cp.lait || cp.cereales || (cp.pdt && cp.pdt_seule));
@@ -196,15 +202,23 @@ function build(){
       prot:x.prot, ptxt:fmt(x.prot) + " g", kcal:x.kcal, lait:!!cp.lait, cer:!!cp.cereales, pdt:!!cp.pdt, avec, rule:avec ? "avec" : "sans", w:partW(x.prot, avec), nat:false, comp:false, known:!!x.compo,
       url:x.ou === "web" ? x.url : "", ph:(x.photos || []).length, photos:x.photos || [], find:x, source:"fam"});
   }
+  // trouvailles des familles avec le même code-barres : ajoutées à « où le trouver » du produit
+  const byEan = {}; for (const r of rows) if (r.ean) byEan[r.ean.replace(/^0+/, "")] = r;
+  for (const x of FINDS){ const r = x.ean && byEan[String(x.ean).replace(/^0+/, "")]; if (r) (r.fams = r.fams || []).push(x); }
+  for (const r of rows){
+    if (r.src === "find"){ r.shops = new Set(["trouvailles"]); r.where = "Trouvailles des familles"; continue; }
+    r.shops = new Set(r.offers.map(o => o.shop)); if (r.fams) r.shops.add("trouvailles");
+    r.where = r.offers.map(o => SHOPS[o.shop] ? SHOPS[o.shop].nom : o.shop).join(" ") + (r.fams ? " Trouvailles des familles" : "");
+  }
   ROWS = rows;
 }
 function filtered(){
   const q = fold(st.q).split(/\s+/).filter(Boolean), C = st.col;
   const num = (v, mm) => { const lo = parseNum(mm && mm[0]), hi = parseNum(mm && mm[1]); if (!isNaN(lo) && !(v != null && v >= lo)) return false; if (!isNaN(hi) && !(v != null && v <= hi)) return false; return true; };
   const yn = (v, f) => !f || (f === "oui" ? v : !v);
-  const out = ROWS.filter(r => (!st.shops.size || st.shops.has(r.shop)) && !(st.hideNat && r.nat) && !(st.hideComp && r.comp) && !(st.onlyPhoto && !r.ph)
-    && (!q.length || q.every(w => fold(r.name + " " + r.rayon + " " + r.shopName).includes(w)))
-    && (!C.shop || r.shop === C.shop) && (!C.name || fold(r.name).includes(fold(C.name))) && (!C.rayon || fold(r.rayon).includes(fold(C.rayon)))
+  const out = ROWS.filter(r => (!st.shops.size || [...st.shops].some(k => r.shops.has(k))) && !(st.hideNat && r.nat) && !(st.hideComp && r.comp) && !(st.onlyPhoto && !r.ph)
+    && (!q.length || q.every(w => fold(r.name + " " + r.rayon + " " + r.where + " " + (r.ean || "")).includes(w)))
+    && (!C.shop || r.shops.has(C.shop)) && (!C.name || fold(r.name).includes(fold(C.name))) && (!C.rayon || fold(r.rayon).includes(fold(C.rayon)))
     && num(r.prot, C.prot) && num(r.kcal, C.kcal) && num(r.w, C.w) && (!C.rule || r.rule === C.rule)
     && yn(r.lait, C.lait) && yn(r.cer, C.cer) && yn(r.pdt, C.pdt) && yn(r.ph, C.ph) && (!C.source || r.source === C.source));
   const k = st.sort, d = st.dir;
@@ -226,7 +240,7 @@ function drawHead(){
   }).join("");
 }
 function drawShops(){
-  const n = {}; for (const r of ROWS) n[r.shop] = (n[r.shop] || 0) + 1;
+  const n = {}; for (const r of ROWS) for (const k of r.shops) n[k] = (n[k] || 0) + 1;
   const list = [...Object.entries(SHOPS).map(([k, v]) => [k, v.nom]), ...(FINDS.length ? [["trouvailles", "Trouvailles des familles"]] : [])];
   $("shops").innerHTML = list.map(([k, l]) => `<button class="chip" type="button" data-shop="${k}" aria-pressed="${st.shops.has(k)}">${esc(l)} <small>${n[k] || 0}</small></button>`).join("");
   $("presets").innerHTML = [["", "Toutes protéines"], ["0.5", "≤ 0,5 g"], ["1", "≤ 1 g"], ["2", "≤ 2 g"]].map(([v, l]) => `<button class="chip" type="button" data-pmax="${v}" aria-pressed="${(st.col.prot ? st.col.prot[1] || "" : "") === v}">${l}</button>`).join("");
@@ -234,12 +248,19 @@ function drawShops(){
   $("stats").innerHTML = `<div class="grid3"><div class="stat"><b>${fmt(ROWS.filter(r => r.src === "gms").length, 0)}</b><span class="small muted">produits à 4 g ou moins</span></div><div class="stat"><b>${s.length}</b><span class="small muted">enseigne${s.length > 1 ? "s" : ""} relevée${s.length > 1 ? "s" : ""}</span></div><div class="stat"><b>${FINDS.length}</b><span class="small muted">trouvailles des familles</span></div></div>
     <div class="small muted">${s.map(x => `${esc(x.nom)} : ${x.src === "off" ? "Open Food Facts, " : ""}${x.complet === false ? "relevé en cours" : "relevé du " + new Date(x.date + "T12:00").toLocaleDateString("fr-FR")}`).join(" · ")}</div>`;
 }
+const shopNom = k => SHOPS[k] ? SHOPS[k].nom : k;
+/* où le trouver : enseignes relevées sur leur site (lien vers la fiche), d'après Open Food Facts (*), ou trouvé par une famille */
+function whereCell(r){
+  if (r.src === "find") return esc(r.shopName);
+  return r.offers.map(o => `<a href="${esc(o.url)}" target="_blank" rel="noopener nofollow" class="${o.off ? "off" : ""}" title="${o.off ? "D'après Open Food Facts : à confirmer en magasin" : "Fiche sur le site de l'enseigne"}">${esc(shopNom(o.shop))}${o.off ? "*" : ""}</a>`).join(" · ")
+    + (r.fams ? ` · <span class="fam" title="Trouvé en magasin par une famille">Famille${r.fams.length > 1 ? "s" : ""}</span>` : "");
+}
 const yn = v => v ? `<span class="yes">oui</span>` : "";
 function drawBody(){
   const list = filtered();
   $("count").textContent = `${fmt(list.length, 0)} produit${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
   $("tb").innerHTML = list.slice(0, shown).map(r => `<tr data-id="${esc(r.id)}" tabindex="0">
-    <td>${esc(r.shopName)}</td>
+    <td class="where">${whereCell(r)}</td>
     <td class="name"><div class="pn">${r.img ? `<img class="mini" src="${esc(imgAt(r.img, 96))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span>${esc(r.name)}${r.comp ? ` <span class="tag">composant</span>` : ""}${r.nat ? ` <span class="tag">fruit/légume nature</span>` : ""}${r.corr ? ` <span class="tag corr">corrigé</span>` : ""}${r.aspRisk ? ` <span class="tag avec">vérifier aspartame</span>` : ""}</span></div></td>
     <td class="small">${esc(r.rayon)}</td>
     <td class="n">${esc(r.ptxt || fmt(r.prot))}</td>
@@ -273,7 +294,7 @@ function openPanel(id){
   const photos = [], f = r.find;
   $("panelRoot").innerHTML = `<div class="scrim" id="scrim"><aside class="panel" role="dialog" aria-modal="true" aria-label="${esc(r.name)}">
     <div class="panel-h"><h2>${esc(r.name)}</h2><button class="x" id="pClose" aria-label="Fermer">✕</button></div>
-    <div class="small muted">${esc(r.shopName)} · ${esc(r.rayon)}${r.corr ? ` · <b>valeurs corrigées par une famille</b>` : ""}</div>
+    <div class="small muted">${esc(r.rayon)}${r.ean ? ` · code-barres ${esc(r.ean)}` : ""}${r.corr ? ` · <b>valeurs corrigées par une famille</b>` : ""}</div>
     ${r.source === "off" ? `<div class="small" style="background:color-mix(in srgb,var(--mid) 14%,transparent);border-radius:10px;padding:8px 10px">Valeurs d'Open Food Facts (base collaborative), fiche mise à jour le ${new Date(r.maj + "T12:00").toLocaleDateString("fr-FR")} : le site de l'enseigne ne permet pas de relevé automatique. Vérifiez sur l'emballage.</div>` : ""}
     <div class="card"><div class="small muted" style="font-weight:600">1 part de Phé =</div><div class="big">${r.nat ? "liste SFEIM" : r.w ? fmt(r.w, 0) + " g" : "aucune part"}</div>
       <div class="grid3"><div class="stat"><b>${esc(r.ptxt || fmt(r.prot))}</b><span class="small muted">protéines /100 g</span></div><div class="stat"><b>${r.kcal != null ? fmt(r.kcal, 0) : "–"}</b><span class="small muted">kcal /100 g</span></div><div class="stat"><b>${r.prot ? fmt(r.prot * mgPerG(r.prot, r.avec), 0) : 0}</b><span class="small muted">mg de Phé /100 g</span></div></div>
@@ -283,6 +304,10 @@ function openPanel(id){
       <div class="row"><label class="f" style="flex:1 1 140px">Quantité (g)<input type="text" inputmode="decimal" id="pQty" placeholder="Ex. : 150"></label><div id="pQtyR" style="flex:2 1 200px;font-weight:700;padding-bottom:8px"></div></div>
       ${r.url ? `<a class="small" href="${esc(r.url)}" target="_blank" rel="noopener nofollow">${r.source === "off" ? "Voir la fiche Open Food Facts" : r.source === "fam" ? "Voir le site" : "Voir la fiche sur le site de l'enseigne"} ↗</a>` : ""}
     </div>
+    ${r.src === "gms" ? `<section class="card"><h3>Où le trouver</h3><ul class="wl">
+      ${r.offers.map(o => `<li><b>${esc(shopNom(o.shop))}</b> · <a href="${esc(o.url)}" target="_blank" rel="noopener nofollow">${o.off ? "fiche Open Food Facts" : "voir la fiche sur le site"} ↗</a>${o.off ? `<br><span class="small muted">D'après Open Food Facts (base collaborative) : à confirmer en magasin.</span>` : `<br><span class="small muted">Vendu sur le site de l'enseigne au dernier relevé ; la présence en rayon dépend du magasin.</span>`}</li>`).join("")}
+      ${(r.fams || []).map(x => `<li><b>Trouvé par une famille</b> · ${esc(x.ou === "web" ? "sur le web" : [x.store, x.city].filter(Boolean).join(", "))}${x.last_seen || x.created ? ` <span class="small muted">(${new Date(String(x.last_seen || x.created).slice(0, 10) + "T12:00").toLocaleDateString("fr-FR")})</span>` : ""}</li>`).join("")}
+    </ul><div class="small muted">Vous l'avez vu ailleurs ? « Je l'ai trouvé en magasin » l'ajoute aux trouvailles.</div></section>` : ""}
     <div class="bar"><button class="btn primary" id="pMine" type="button">Ajouter à Mes aliments</button>${r.src === "gms" ? `<button class="btn" id="pFind" type="button">Je l'ai trouvé en magasin</button>` : `<a class="btn" href="index.html#trouvailles">Voir dans les Trouvailles</a>`}</div>
     <section class="card"><h3>Photos de l'emballage</h3>
       ${r.img ? `<figure style="margin:0"><img class="site" src="${esc(imgAt(r.img, 400))}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()"><figcaption class="small muted">Photo du ${r.source === "off" ? "site Open Food Facts" : "site de l'enseigne"}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener nofollow">voir la fiche ↗</a>` : ""}</figcaption></figure>` : ""}
@@ -309,7 +334,7 @@ function openPanel(id){
     location.href = "index.html#repas";
   };
   if ($("pFind")) $("pFind").onclick = () => {
-    const item = {product:r.name, brand:r.shopName, prot:r.prot, kcal:r.kcal, store:r.shopName, compo:{lait:r.lait, cereales:r.cer, pdt:r.pdt, pdt_seule:false}};
+    const item = {product:r.name, brand:"", ean:r.ean || "", prot:r.prot, kcal:r.kcal, store:r.shopName, compo:{lait:r.lait, cereales:r.cer, pdt:r.pdt, pdt_seule:false}};
     try { localStorage.setItem("phecompte.prefillFind", JSON.stringify(item)); } catch(e){ toast("Impossible d'enregistrer : stockage du navigateur bloqué."); return; }
     location.href = "index.html#trouvailles";
   };

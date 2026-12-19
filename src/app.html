@@ -1853,7 +1853,7 @@ function openFindNew(edit, pre){
       const $ = id => b.querySelector("#" + id), set = (id, v) => { if (v != null && v !== "") $(id).value = typeof v === "number" ? dec(v) : v; };
       if (edit){ set("nEan", edit.ean); set("nProd", edit.product); set("nBrand", edit.brand); if (edit.type) $("nType").value = edit.type; set("nProt", edit.prot); set("nKcal", edit.kcal); set("nWeight", edit.weight_g);
         set("nStore", edit.store); set("nCity", edit.city); set("nCp", edit.cp); set("nUrl", edit.url); set("nPrice", edit.price); set("nNote", edit.note); $("nTs").remove(); }
-      if (pre){ set("nProd", pre.product); set("nBrand", pre.brand); set("nProt", pre.prot); set("nKcal", pre.kcal); set("nStore", pre.store); }
+      if (pre){ set("nProd", pre.product); set("nBrand", pre.brand); if (pre.ean) set("nEan", pre.ean); set("nProt", pre.prot); set("nKcal", pre.kcal); set("nStore", pre.store); }
       const nBox = b.querySelector("[data-compobox]"); bindCompo(nBox);
       if (pre && pre.compo) setCompo(nBox, pre.compo);
       const photos = []; bindPhotos(b, photos);
