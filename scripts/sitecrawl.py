@@ -110,7 +110,7 @@ def parse(url, s):
         name = h1(s)
         br = re.search(r'"brand"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"', s)
         if br and br.group(1).lower() not in name.lower(): name = f"{name} ({html.unescape(br.group(1))})"
-        ing = ing_after(t, r"Ingrédients\s*(?:\|\s*)*Ingrédients\s*:|Ingrédients\s*:")
+        ing = ing_after(t, r"Ingrédients\s*(?:\|\s*)*Ingrédients\s*:|Ingrédients\s*:") or ing_after(t, r"\|\s*Ingrédients\s*(?:\|\s*)+")
     elif SHOP == "leclerc":
         m = re.search(r'BreadcrumbList","itemListElement":(\[.*?\])\}', s)
         try: rayon = " > ".join(x["name"] for x in json.loads(m.group(1)) if x["name"] not in ("Accueil", "Univers non marchand")) if m else ""
@@ -176,12 +176,16 @@ def main():
         if os.path.exists(os.path.join(D, "urls.txt")): os.remove(os.path.join(D, "urls.txt"))
         meta = {}
     urls = discover()
-    out = os.path.join(D, "pages.jsonl"); done = set()
+    out = os.path.join(D, "pages.jsonl"); done = set(); last = {}
     if os.path.exists(out):
         for l in open(out, encoding="utf-8"):
-            try: done.add(json.loads(l)["url"])
+            try: r = json.loads(l); done.add(r["url"]); last[r["url"]] = r
             except Exception: pass
-    todo = [u for u in urls if u not in done]
+    # fiches à 4 g ou moins relevées sans ingrédients (ancien analyseur) : relues une fois, en premier
+    redo = [u for u, r in last.items() if r.get("prot") is not None and r["prot"] <= 4 and not r.get("ing") and not r.get("relu")]
+    todo = redo + [u for u in urls if u not in done]
+    if redo: log("fiches sans ingrédients à relire :", len(redo))
+    redo = set(redo)
     log("urls", len(urls), "done", len(done), "todo", len(todo))
     with open(out, "a", encoding="utf-8") as f:
         for n, u in enumerate(todo, 1):
@@ -190,6 +194,9 @@ def main():
             st, s, fin = get(u)
             rec = parse(u, s) if st == 200 and s else {"url": u, "status": st}
             if st != 200: rec["status"] = st
+            if u in redo:
+                rec["relu"] = 1
+                if st != 200: rec = dict(last[u], relu=1)   # page indisponible : on garde l'ancien relevé
             f.write(json.dumps(rec, ensure_ascii=False) + "\n"); f.flush()
             if n % 100 == 0: log("pages", n, "/", len(todo))
     meta["complete"] = time.time(); json.dump(meta, open(meta_p, "w"))

@@ -25,7 +25,7 @@ ANIMAL = re.compile(r"viandes?|volailles?|\bboeuf|\bveau\b|\bporc\b|poulet|\bdin
     r"saint-jacques|st jacques|calmar|encornet|seiche|poulpe|huitres?|moules\b|fruits de mer|crustaces?|mollusques?|dorade|\bsole\b|tilapia|pangasius|eglefin|morue|brandade|tarama|caviar|"
     r"nuoc mam|bonite|\boeufs?\b|ovoproduits?|albumine|lysozyme|mayonnaise|aioli|meringue")
 NOT_ANIMAL = re.compile(r"coeur de boeuf|citron caviar|caviar (de citron|d'aubergine|de lentilles)|(pleurotes?|champignons?) (en )?huitres?|mochis? lapins?|lapins? (glaces?|en chocolat)|oeil de boeuf")
-ALLEGE = re.compile(r"\bzero\b|\blight\b|sans sucres?|edulcor|\b0 ?%|allege|sugar ?free|diet\b")
+ALLEGE = re.compile(r"\bzero\b|\blight\b|sans sucres?(?! ajoutes)|edulcor|\b0 ?%|allege|sugar ?free|diet\b")
 def flags(ing, rayon, name):
     i = NOPROT.sub(" ", fold(re.split(r"Produit élaboré|Peut contenir|Traces? éventuelles?|peut contenir", ing or "")[0]))
     lait, cer, pdt = bool(LAIT.search(i)), bool(CER.search(i)), bool(PDT.search(i))
