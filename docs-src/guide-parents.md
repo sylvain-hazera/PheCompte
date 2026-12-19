@@ -69,13 +69,14 @@ Si la diététicienne a fixé une cible de calories (par exemple 85 kcal par kil
 2. Indiquez la quantité (le paquet ou la portion) et cochez lait, céréales ou pomme de terre si l'étiquette en mentionne.
 3. Le nombre de parts s'affiche aussitôt, avec la moitié, le tiers et le quart du plat. « Garder ce produit dans Mes aliments » l'enregistre si besoin.
 
-**Produits en magasin** : la page [Produits en magasin](produits.html) (aussi dans l'onglet Trouvailles) liste les produits à 4 g de protéines ou moins pour 100 g vendus chez Picard, Leclerc, Auchan, Biocoop et dans les autres grandes enseignes, avec le poids pour 1 part.
+**Produits en magasin** : la page [Produits en magasin](produits.html) (aussi dans l'onglet Trouvailles) liste les produits à 4 g de protéines ou moins pour 100 g vendus chez Picard, Leclerc, Auchan, Biocoop, Grand Frais et dans les autres grandes enseignes, avec le poids pour 1 part, la photo du produit et le lien vers sa fiche.
 
 - Touchez une enseigne pour filtrer ; chaque colonne se trie (touchez son titre) et se filtre (case sous le titre).
 - Touchez un produit pour calculer les parts d'une quantité, l'**ajouter à Mes aliments** ou le **signaler en trouvaille** : PhéCompte s'ouvre avec le produit déjà rempli.
 - Une valeur fausse ou une composition différente sur l'emballage ? « Corriger une valeur », sans compte. Vous pouvez aussi ajouter une photo de l'emballage. Corrections et photos sont visibles après vérification.
 - La colonne Source indique d'où vient la valeur : le site de l'enseigne, ou Open Food Facts (base collaborative, parfois ancienne) pour les enseignes dont le site ne permet pas de relevé. Vérifiez toujours l'emballage.
 - Les fruits et légumes nature sont masqués : comptez-les avec les listes de l'onglet Repas.
+- Les produits contenant de la viande, du poisson, des fruits de mer, des œufs ou de la gélatine sont exclus, même quand seule leur sauce a peu de protéines (sauces au fond de veau, mayonnaise, meringue, bonbons à la gélatine…). Les simples traces (« peut contenir ») ne comptent pas. La calculette et l'ajout d'un produit par code-barres affichent aussi une alerte rouge quand Open Food Facts en signale.
 - Les produits contenant de l'aspartame (E951), source de phénylalanine, sont exclus. Si les ingrédients manquent, vérifiez l'emballage : la mention « contient une source de phénylalanine » signale l'aspartame. La calculette et l'ajout d'un produit par code-barres préviennent aussi quand Open Food Facts indique de l'aspartame.
 
 **Trouvailles** : dans l'onglet Trouvailles, partagez les magasins et sites où vous trouvez des produits hypoprotéinés, avec jusqu'à 3 photos de l'emballage (face avant, valeurs nutritionnelles, ingrédients ; jamais de personne ni d'étiquette avec un nom).
