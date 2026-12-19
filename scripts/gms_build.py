@@ -117,20 +117,27 @@ def main(src=None, xlsx=None):
     dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     imgf.write_text(json.dumps(imgs, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
     print(len(rows), "produits ;", {k: v["n"] for k, v in shops.items()}, "; exclus (viande, poisson, œufs) :", {k: v["animal"] for k, v in shops.items()})
-    if xlsx:
-        from openpyxl import Workbook
-        from openpyxl.styles import Font
-        wb = Workbook(); ws = wb.active; ws.title = "Produits ≤ 4 g"
-        ws.append(["Enseigne", "Source", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Aspartame à vérifier (ingrédients inconnus)", "Lien vers la fiche", "Photo", "Où le trouver", "Code-barres"])
-        for c in ws[1]: c.font = Font(bold=True)
-        for pid, shop, nm, ray, p, pt, k, fl, url, maj, im, offers, ean in rows:
-            avec = bool(fl & 3); mg = 50 if avec else (32 if p < 0.8 else 38)
-            ws.append([shops[shop]["nom"], f"Open Food Facts ({maj})" if maj else "Site de l'enseigne", nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
-                       "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", "oui" if fl & 64 else "", url, im, ", ".join(shops[o[0]]["nom"] + (" (selon Open Food Facts)" if o[2] else "") for o in offers), ean])
-        for row in ws.iter_rows(min_row=2):
-            for c in row[-4:-2]:
-                if c.value: c.hyperlink = c.value; c.style = "Hyperlink"
-        ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "D2"
-        for col, w in zip("ABCDEFGHIJKLMNOPQRS", [12, 22, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 14, 60, 40, 40, 15]): ws.column_dimensions[col].width = w
-        wb.save(xlsx)
+    if xlsx: write_xlsx(out, xlsx)
+
+
+def write_xlsx(out, xlsx):
+    """Tableau Excel du catalogue à partir du contenu de data/produits-gms.json (sert aussi à build.py pour le site)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    rows, shops = out["p"], out["magasins"]
+    wb = Workbook(); ws = wb.active; ws.title = "Produits ≤ 4 g"
+    ws.append(["Enseigne", "Source", "Produit", "Rayon", "Protéines (g/100 g)", "Protéines (étiquette)", "kcal/100 g", "Calcul", "1 part de Phé = (g)", "Lait", "Céréales", "Pomme de terre", "Fruit/légume nature (liste SFEIM)", "Composant d'un produit", "Aspartame à vérifier (ingrédients inconnus)", "Lien vers la fiche", "Photo", "Où le trouver", "Code-barres"])
+    for c in ws[1]: c.font = Font(bold=True)
+    for pid, shop, nm, ray, p, pt, k, fl, url, maj, im, offers, ean in rows:
+        avec = bool(fl & 3); mg = 50 if avec else (32 if p < 0.8 else 38)
+        ws.append([shops[shop]["nom"], f"Open Food Facts ({maj})" if maj else "Site de l'enseigne", nm, ray, p, pt, k, "avec lait/céréales" if avec else "sans lait ni céréales", round(2000 / (p * mg)) if p else None,
+                   "oui" if fl & 1 else "", "oui" if fl & 2 else "", "oui" if fl & 4 else "", "oui" if fl & 8 else "", "oui" if fl & 16 else "", "oui" if fl & 64 else "", url, im, ", ".join(shops[o[0]]["nom"] + (" (selon Open Food Facts)" if o[2] else "") for o in offers), ean])
+    for row in ws.iter_rows(min_row=2):
+        for c in row[-4:-2]:
+            if c.value: c.hyperlink = c.value; c.style = "Hyperlink"
+    ws.auto_filter.ref = ws.dimensions; ws.freeze_panes = "D2"
+    for col, w in zip("ABCDEFGHIJKLMNOPQRS", [12, 22, 48, 34, 12, 12, 10, 20, 12, 7, 9, 9, 12, 12, 14, 60, 40, 40, 15]): ws.column_dimensions[col].width = w
+    wb.save(xlsx)
+
+
 if __name__ == "__main__": main(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None, sys.argv[2] if len(sys.argv) > 2 else None)

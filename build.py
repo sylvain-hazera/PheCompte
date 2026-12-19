@@ -37,6 +37,11 @@ shutil.copytree(root/'vendor',out/'vendor',dirs_exist_ok=True)
 shutil.copy(root/'src/confidentialite.html',out/'confidentialite.html')
 shutil.copy(root/'src/produits.html',out/'produits.html')
 if (root/'data/produits-gms.json').exists(): shutil.copy(root/'data/produits-gms.json',out/'produits-gms.json')
+if (root/'data/produits-gms.json').exists():   # tableau Excel téléchargeable depuis la page Produits
+    try:
+        sys.path.insert(0,str(root/'scripts')); from gms_build import write_xlsx
+        write_xlsx(json.loads((root/'data/produits-gms.json').read_text(encoding='utf-8')),out/'produits-magasins.xlsx')
+    except ImportError: print('openpyxl absent : tableau Excel non produit')
 shutil.copy(root/'src/guide.html',out/'guide.html')
 shutil.copy(root/'src/guide-parents.html',out/'guide-parents.html')
 shutil.copytree(root/'src/guide',out/'guide',dirs_exist_ok=True)
