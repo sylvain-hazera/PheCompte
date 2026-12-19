@@ -58,7 +58,7 @@ jobs:
   off:
     if: github.event.schedule == '41 2 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - name: Enseignes d'après Open Food Facts
