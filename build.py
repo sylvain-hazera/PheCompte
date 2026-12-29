@@ -5,7 +5,13 @@ _h=json.loads((root/'data/hypo-catalogue.json').read_text(encoding='utf-8'))
 _k=json.loads((root/'data/kcal-fruits-legumes.json').read_text(encoding='utf-8'))
 _sf=json.loads((root/'data/parts-sfeim.json').read_text(encoding='utf-8'))
 _lys=next(s['aliments'] for s in _sf['systemes'] if s['id']=='lys')
-data=data.rstrip()+'\nconst LYS='+json.dumps(_lys,ensure_ascii=False,separators=(',',':'))+';\nconst KCAL_FL='+json.dumps(_k['aliments'],ensure_ascii=False,separators=(',',':'))+';\nconst KCAL_FL_SRC='+json.dumps(_k['source'],ensure_ascii=False)+';\nconst HYPO='+json.dumps(_h['produits'],ensure_ascii=False,separators=(',',':'))+';\nconst HYPO_NOTE='+json.dumps(_h['note'],ensure_ascii=False)+';\n'+'const CIQ_FL='+json.dumps(json.loads((root/'data/fruits-legumes-ciqual.json').read_text(encoding='utf-8'))['aliments'],ensure_ascii=False,separators=(',',':'))+';\n'
+ALIAS=r'''
+/* autres noms des fruits et légumes, pour qu'on les trouve sous les deux noms (affichés entre parenthèses) */
+const ALIAS = [[/^(Sal\. )?Laitue$/, "$& (salade verte)"], [/^(Sal\. )?Chicorée$/, "$& (frisée)"], [/^Pamplemousse/, "Pamplemousse (pomelo)"],
+  [/^Taro/, "Taro (dachine)"], [/^Christophine$/, "Christophine (chayote, chouchou)"], [/^Christophine ou chayote/, "Christophine ou chayote ou chouchou"]];
+const alias = n => { for (const [re, to] of ALIAS) if (re.test(n)) return n.replace(re, to); return n; };
+'''
+data=data.rstrip()+ALIAS+'\nconst LYS='+json.dumps(_lys,ensure_ascii=False,separators=(',',':'))+';\nconst KCAL_FL='+json.dumps(_k['aliments'],ensure_ascii=False,separators=(',',':'))+';\nconst KCAL_FL_SRC='+json.dumps(_k['source'],ensure_ascii=False)+';\nconst HYPO='+json.dumps(_h['produits'],ensure_ascii=False,separators=(',',':'))+';\nconst HYPO_NOTE='+json.dumps(_h['note'],ensure_ascii=False)+';\n'+'const CIQ_FL='+json.dumps(json.loads((root/'data/fruits-legumes-ciqual.json').read_text(encoding='utf-8'))['aliments'],ensure_ascii=False,separators=(',',':'))+';\n'
 app=(root/'src/app.html').read_text(encoding='utf-8').replace('/*DATA*/',data)
 out=root/'dist'; out.mkdir(exist_ok=True); (out/'icons').mkdir(exist_ok=True)
 (root/'artifact.html').write_text(app,encoding='utf-8')

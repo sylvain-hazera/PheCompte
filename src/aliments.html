@@ -198,7 +198,7 @@ details summary{cursor:pointer;font-weight:600}
 const TEN = ["Faible","Moyenne","Forte"], CAT = {F:"Fruits", L:"Légumes"};
 const fmt = (n, d=1) => Number(n).toLocaleString("fr-FR", {maximumFractionDigits:d});
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const foods = ALIMENTS.filter(a => !a[5]).map(([id, n, w, t, c]) => { const k = (typeof KCAL_FL !== "undefined" && KCAL_FL["a" + id]) || null; return {id:"a"+id, n:n.trim(), w, t, c, mg:2000 / w, p:100 / w, k: k ? k.kcal : -1, ciq:k}; });
+const foods = ALIMENTS.filter(a => !a[5]).map(([id, n, w, t, c]) => { const k = (typeof KCAL_FL !== "undefined" && KCAL_FL["a" + id]) || null; return {id:"a"+id, n:alias(n.trim()), w, t, c, mg:2000 / w, p:100 / w, k: k ? k.kcal : -1, ciq:k}; });
 const KEY = "phecompte.revue.v1";
 let rev = {};
 try { rev = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e){}
@@ -304,7 +304,7 @@ fetch("recettes-communaute.json", {cache:"no-cache"}).then(r => r.ok ? r.json() 
   const rows = new Map();
   for (const s of SY) for (const [c, n, g] of s.aliments){
     const k = c + "|" + key(n);
-    if (!rows.has(k)) rows.set(k, {c, n:key(n), v:{}, neg:/à négliger/.test(n)});
+    if (!rows.has(k)) rows.set(k, {c, n:alias(key(n)), v:{}, neg:/à négliger/.test(n)});
     const eq = (n.match(/\((\d+ g [^)]*)\)/) || [])[1];
     rows.get(k).v[s.id] = {g, eq};
   }

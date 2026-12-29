@@ -235,6 +235,7 @@ if (typeof LYS !== "undefined"){
     FOOD.set(ref, {ref, n:nm, w:g, t:g <= 65 ? 2 : g <= 115 ? 1 : 0, c:c === "S" || c === "F" ? "F" : "L", rg:"lys", neg:/à négliger/.test(n), ...(k ? {kcal:k.kcal, ciq:k.ciq} : {})});
   }
 }
+for (const f of FOOD.values()) if ((f.c === "F" || f.c === "L") && !f.est) f.n = alias(f.n);
 /* un aliment de la liste appartient à un régime ; un produit hypo convient aux deux, sauf mélange propre à un régime */
 /* favoris d'aliments (par profil) : affichés en tête de leur liste */
 const favF = p => Array.isArray(p.favAliments) ? p.favAliments : (p.favAliments = []);
