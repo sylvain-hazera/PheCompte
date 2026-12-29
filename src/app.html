@@ -215,6 +215,8 @@ const framed = (() => { try { return window.self !== window.top; } catch(e) { re
 const FOOD = new Map(ALIMENTS.map(([id, n, w, t, c, x]) => ["a"+id, {ref:"a"+id, n, w, t, c, x:!!x}]));
 /* calories des fruits et légumes : Ciqual 2020 (data/kcal-fruits-legumes.json) */
 if (typeof KCAL_FL !== "undefined") for (const [ref, k] of Object.entries(KCAL_FL)){ const f = FOOD.get(ref); if (f){ f.kcal = k.kcal; f.ciq = k; } }
+/* fruits et légumes absents de la liste SFEIM, calculés d'après Ciqual 2020 (data/fruits-legumes-ciqual.json, scripts/ciqual_fl.py) */
+if (typeof CIQ_FL !== "undefined") for (const a of CIQ_FL) FOOD.set("ciq-" + a.code, {ref:"ciq-" + a.code, n:a.n, w:a.w, t:a.t, c:a.c, x:false, est:a, kcal:a.kcal, ciq:{nom:a.ciq, code:a.code, calc:!!a.kcal_calc}, ...(a.unit ? {unit:a.unit, uw:a.uw} : {})});
 /* catalogue des produits hypoprotéinés (data/hypo-catalogue.json) */
 const HYPO_FOODS = (typeof HYPO !== "undefined" ? HYPO : []).map(h => ({ref:h.id, rg:h.rg, n:h.n, marque:h.marque, cat:h.cat, c:"H", kcal:h.kcal, prot:h.prot, phe100:h.phe,
   w: h.phe ? Math.round(100 * 2000 / h.phe) / 100 : null, base:h.base, unit:h.unit, uw:h.uw, src:h.src, rq:h.rq, cata:true}));
@@ -718,7 +720,7 @@ function openAddFood(){
       const rows = [...FOOD.values()].filter(f => f.c === ui.addCat && !f.x && ofRegime(f, p) && (!q || foldN(f.n).includes(foldN(q)))).sort((a, b) => a.n.localeCompare(b.n, "fr"));
       let last = "", list = "";
       const favs = rows.filter(f => isFavF(p, f.ref));
-      const flRow = f => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${f.ref}"><span class="dot d${f.t}" title="Teneur ${TENEUR[f.t]}"></span><span class="grow t">${esc(f.n)}${f.neg ? `<br><span class="s">à négliger en petite quantité</span>` : ""}</span><span class="s num" style="text-align:right">1 part = ${fmt(f.w)} g${f.kcal != null ? `<br>${fmt(f.kcal, 0)} kcal/100 g` : ""}</span></button>${starBtn(isFavF(p, f.ref), "favFood", `data-ref="${f.ref}"`, f.n)}</div>`;
+      const flRow = f => `<div class="row" style="flex-wrap:nowrap"><button class="item grow" data-act="pickFood" data-ref="${f.ref}"><span class="dot d${f.t}" title="Teneur ${TENEUR[f.t]}"></span><span class="grow t">${esc(f.n)}${f.neg ? `<br><span class="s">à négliger en petite quantité</span>` : ""}${f.est ? `<br><span class="s">calculé d'après Ciqual, à valider</span>` : ""}</span><span class="s num" style="text-align:right">1 part = ${fmt(f.w)} g${f.kcal != null ? `<br>${fmt(f.kcal, 0)} kcal/100 g` : ""}</span></button>${starBtn(isFavF(p, f.ref), "favFood", `data-ref="${f.ref}"`, f.n)}</div>`;
       if (favs.length) list += `<div class="letter">★ Favoris</div>${favs.map(flRow).join("")}`;
       for (const f of rows){
         if (isFavF(p, f.ref)) continue;
@@ -913,6 +915,7 @@ function openWeight(ref, idx){
     <input type="range" id="wR" min="0" max="${MAX}" step="${portion ? 0.5 : 5}" value="${Math.min(MAX, g)}" aria-label="Quantité">
     ${f.uw ? `<div class="chips">${[0.5, 1, 2, 3].map(n => `<button class="chip" type="button" data-units="${n}">${n === 0.5 ? "½" : n} ${esc(f.unit)}${n > 1 && !/s$/.test(f.unit) ? "s" : ""} (${fmt(n * f.uw)} ${f.base === "pour 100 ml" ? "ml" : "g"})</button>`).join("")}</div>` : ""}
     <div class="note row"><span class="grow">${portion ? cap(unitOf(f, 2)) : f.cat === "Pâtes, riz, semoule" ? "Grammes (poids sec, avant cuisson)" : f.base === "pour 100 ml" ? "Millilitres" : "Grammes consommés"}</span><b class="num" id="wP"></b></div>
+    ${f.est ? `<div class="note small"><b>Valeur calculée, à valider avec votre diététicienne.</b> Cet aliment n'est pas dans la liste SFEIM : la Phé est estimée d'après les protéines Ciqual 2020 (${f.est.lt ? "moins de " : ""}${fmt(f.est.prot)} g pour 100 g), avec ${esc(f.est.calc)}.${f.est.rq ? " " + esc(cap(f.est.rq)) + "." : ""}</div>` : ""}
     ${f.ciq ? `<div class="small muted">Calories : ${fmt(f.kcal, 0)} kcal/100 g, d'après Ciqual 2020 « ${esc(f.ciq.nom)} »${f.ciq.calc ? " (calculées à partir des nutriments)" : ""}${f.ciq.approx ? " (aliment le plus proche)" : ""}.</div>` : f.c === "F" || f.c === "L" ? `<div class="small muted">Calories non disponibles pour cet aliment.</div>` : ""}
     ${f.cata ? `<div class="small muted">${esc(f.marque)} · ${f.kcal != null ? fmt(f.kcal, 0) + " kcal" : "kcal ?"}, ${fmt(f.prot)} g de protéines, ${f.phe100 != null ? fmt(f.phe100) + " mg de Phé (non comptée)" : "Phé non publiée"} pour 100 ${f.base === "pour 100 ml" ? "ml" : "g"}${f.base === "sec" ? " (sec)" : ""}. ${f.rq ? esc(f.rq.replace(/\.?$/, ".")) + " " : ""}Valeurs à vérifier sur l'emballage · <a href="${esc(f.src)}" target="_blank" rel="noopener">source</a></div>` : ""}
     <label class="row" style="flex-wrap:nowrap;gap:12px;cursor:pointer" for="wRoutine"><input type="checkbox" id="wRoutine" ${inRoutine ? "checked" : ""} style="width:24px;height:24px;flex:none;accent-color:var(--accent)"><span class="grow"><b>Tous les jours</b><br><span class="small muted">Remettre automatiquement au ${mealName} chaque jour avec cette quantité (journée type)</span></span></label>

@@ -3,3 +3,4 @@ dist/
 /aliments.html
 *.zip
 __pycache__/
+data/.ciqual-2020.sql
